@@ -532,14 +532,52 @@ function page(ip4p, extraFields = {}) {
     web_port: "9090",
     group_mode: "simple",
     web_secret: "",
-    providers: "",
+    provider_id: [],
+    provider_url: [],
+    provider_name: [],
+    provider_prefix: [],
     proxy_rules: "",
     direct_rules: "",
     group_rules: "",
     ip4p: ip4p ? "on" : null,
     enable_ipv6: null,
     dns_split_cn_foreign: 'on',
-    ...extraFields,
+    ...Object.fromEntries(Object.entries(extraFields).filter(([key]) => !key.startsWith('provider_'))),
+  };
+  // Model the repeatable template's actual controls, including stable hidden IDs.
+  const providerKeys = ['provider_id', 'provider_url', 'provider_name', 'provider_prefix'];
+  const providerCards = [];
+  element('#provider-entries').children = providerCards;
+  element('#provider-template').content.firstElementChild = {
+    cloneNode() {
+      const inputs = Object.fromEntries(providerKeys.map(key => [key, {
+        value: '',
+        focus() { this.focused = true; },
+      }]));
+      const details = { open: false };
+      const card = {
+        querySelector(selector) {
+          return selector === 'details' ? details : inputs[selector.match(/name="([^"]+)"/)[1]];
+        },
+        remove() {
+          const index = providerCards.indexOf(card);
+          providerCards.splice(index, 1);
+          providerKeys.forEach(key => fields[key].splice(index, 1));
+        },
+      };
+      return card;
+    },
+  };
+  element('#provider-entries').append = card => {
+    providerCards.push(card);
+    for (const key of providerKeys) {
+      const input = card.querySelector(`[name="${key}"]`);
+      fields[key].push(input.value);
+      Object.defineProperty(input, 'value', {
+        get() { return fields[key][providerCards.indexOf(card)]; },
+        set(value) { fields[key][providerCards.indexOf(card)] = value; },
+      });
+    }
   };
   const requests = [];
   const context = {
@@ -577,6 +615,13 @@ function page(ip4p, extraFields = {}) {
     },
   };
   vm.runInNewContext(script, context);
+  const urls = extraFields.provider_url || [''];
+  while (providerCards.length < urls.length) element('#add-provider').onclick();
+  for (const key of providerKeys) {
+    if (extraFields[key]) fields[key] = [...extraFields[key]];
+    while (fields[key].length < providerCards.length) fields[key].push('');
+  }
+  element('#form-editor').oninput();
   return { context, element, requests, fields };
 }
 
@@ -1373,6 +1418,127 @@ test("invalid failover probe controls reveal both collapsed settings panels", ()
   assert.equal(element("#advanced-settings").open, false);
 });
 
+test("subscription rows start with only a URL and collapsed optional fields", async () => {
+  const template = html.match(/<template id="provider-template">([\s\S]*?)<\/template>/)[1];
+  const visible = template.slice(0, template.indexOf('<details>'));
+  assert.match(visible, /name="provider_url" type="url"/);
+  assert.doesNotMatch(visible, /name="provider_(?:name|prefix)"/);
+  assert.doesNotMatch(template.match(/<details[^>]*>/)[0], /\bopen\b/);
+  assert.doesNotMatch(template, /required|secret|localStorage|<select|<textarea/);
+  assert.doesNotMatch(html, /name="providers"/);
+  const { element, requests } = page(false);
+  const cards = element('#provider-entries').children;
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].querySelector('details').open, false);
+  assert.equal(cards[0].querySelector('[name="provider_name"]').placeholder, 'provider1');
+  await element('#form').onsubmit({ preventDefault() {} });
+  assert.deepEqual(requests[0].values.proxy_providers, []);
+});
+
+test("URL-only subscriptions use deterministic names in both group modes", async () => {
+  for (const group_mode of ['simple', 'detailed']) {
+    const { element, requests } = page(false, {
+      group_mode,
+      provider_url: [' https://example.com/sub.yaml?token=private ', ''],
+    });
+    const labels = element('#failover-primary-sources').children;
+    assert.deepEqual(labels.map(label => label.children[1].textContent), ['provider1']);
+    await element('#form').onsubmit({ preventDefault() {} });
+    assert.deepEqual(requests[0].values.proxy_providers, [{
+      name: 'provider1', url: 'https://example.com/sub.yaml?token=private',
+    }]);
+    const config = renderConfig(requests[0].values);
+    assert.equal(config['proxy-providers'].provider1.url, 'https://example.com/sub.yaml?token=private');
+    assert.equal(config['proxy-providers'].provider1.override['additional-prefix'], 'provider1 | ');
+  }
+});
+
+test("expanded optional subscription name and prefix normalize without losing URL characters", async () => {
+  const { element, requests } = page(false);
+  const card = element('#provider-entries').children[0];
+  card.querySelector('details').open = true;
+  card.querySelector('[name="provider_url"]').value = ' https://example.com/sub?token=a|b ';
+  card.querySelector('[name="provider_name"]').value = ' custom ';
+  card.querySelector('[name="provider_prefix"]').value = ' Home ';
+  element('#form-editor').oninput();
+  assert.equal(element('#failover-primary-sources').children[0].children[1].textContent, 'custom');
+  card.querySelector('details').open = false;
+  await element('#form').onsubmit({ preventDefault() {} });
+  assert.deepEqual(requests[0].values.proxy_providers, [{
+    name: 'custom', url: 'https://example.com/sub?token=a|b', prefix: 'Home',
+  }]);
+});
+
+test("partial subscription rows and invalid URLs fail clearly before generation and allow retry", async () => {
+  for (const invalid of [
+    { provider_name: ['custom'] },
+    { provider_prefix: ['Home'] },
+    { provider_url: ['   '], provider_prefix: ['Home'] },
+    ...['file:///bad', 'ftp://example.com/sub', 'not-a-url', 'https://'].map(url => ({ provider_url: [url] })),
+  ]) {
+    const { element, requests, fields } = page(false, invalid);
+    await element('#form').onsubmit({ preventDefault() {} });
+    assert.equal(requests.length, 0);
+    assert.match(element('#status').textContent, /订阅第 1 项 URL/);
+    assert.equal(element('#status').hidden, false);
+    fields.provider_url[0] = 'https://example.com/fixed';
+    await element('#form').onsubmit({ preventDefault() {} });
+    assert.equal(requests.length, 1);
+    assert.equal(element('#status').hidden, true);
+  }
+});
+
+test("adding and removing URL rows preserves names and selected group/failover sources", async () => {
+  const { context, element, requests, fields } = page(false, { failover_enabled: 'on' });
+  const container = element('#provider-entries'), add = element('#add-provider');
+  const remove = card => container.onclick({ target: {
+    matches: selector => selector === '[data-remove]', closest: () => card,
+  } });
+  for (let i = 0; i < 2; i++) add.onclick();
+  assert.equal(container.children.length, 3);
+  assert.equal(container.children[2].querySelector('[name="provider_url"]').focused, true);
+  fields.provider_url = ['https://example.com/unused', 'https://example.com/airport', 'https://example.com/own'];
+  element('#form-editor').oninput();
+  const primary = element('#failover-primary-sources'), backup = element('#failover-backup-sources');
+  primary.children[1].children[0].checked = true;
+  backup.children[2].children[0].checked = true;
+  for (const list of [primary, backup]) list.querySelectorAll = () => list.children.map(label => label.children[0]).filter(input => input.checked);
+  // Render the real group choices and preserve their selection across removal.
+  const sources = { children: [], replaceChildren(...children) { this.children = children; } };
+  const group = {
+    dataset: {},
+    querySelector: selector => selector.includes('subscription_group_id') ? { value: '1' } : sources,
+    querySelectorAll: () => sources.children.flatMap(label => label.children || []).filter(input => input.checked),
+  };
+  element('#subscription-group-entries').querySelectorAll = () => [group];
+  context.updateSubscriptionSources(new context.FormData());
+  sources.children[1].children[0].checked = true;
+  remove(container.children[0]);
+  assert.deepEqual(fields.provider_id, ['2', '3']);
+  assert.equal(primary.children[0].children[0].checked, true);
+  assert.equal(backup.children[1].children[0].checked, true);
+  assert.equal(sources.children[0].children[0].checked, true);
+  assert.deepEqual(sources.children.map(label => label.children[1].textContent), ['provider2', 'provider3']);
+  add.onclick();
+  assert.deepEqual(fields.provider_id, ['2', '3', '4']);
+  fields.failover_primary = ['provider2']; fields.failover_backup = ['provider3'];
+  fields.subscription_group_id = ['1']; fields.subscription_group_name = ['my_proxy'];
+  fields.subscription_group_sources_1 = ['provider2'];
+  await element('#form').onsubmit({ preventDefault() {} });
+  const values = requests[0].values;
+  assert.deepEqual(values.proxy_providers.map(provider => provider.name), ['provider2', 'provider3']);
+  const groups = renderConfig(values)['proxy-groups'];
+  assert.deepEqual(groups.find(group => group.name === 'my_proxy').use, ['provider2']);
+  assert.deepEqual(groups.find(group => group.name === 'failover_primary').use, ['provider2']);
+  assert.deepEqual(groups.find(group => group.name === 'failover_backup').use, ['provider3']);
+  fields.failover_enabled = ''; fields.subscription_group_name = [];
+  while (container.children.length) remove(container.children[0]);
+  await element('#form').onsubmit({ preventDefault() {} });
+  assert.deepEqual(requests[1].values.proxy_providers, []);
+  add.onclick();
+  assert.deepEqual(fields.provider_id, ['5']);
+});
+
 test("failover is opt-in and only an enabled group appears in rule targets", async () => {
   const { element, requests } = page(false, { failover_interval: "invalid" });
   assert.equal(element("#failover-options").disabled, true);
@@ -1387,8 +1553,8 @@ test("failover is opt-in and only an enabled group appears in rule targets", asy
 
 test("failover form renders separate airport and self-hosted pools end to end", async () => {
   const { element, requests } = page(false, {
-    providers:
-      "airport | https://example.com/a.yaml\nairport | https://example.com/b.yaml\nown | https://example.com/own.yaml",
+    provider_name: ['airport', 'airport', 'own'],
+    provider_url: ['https://example.com/a.yaml', 'https://example.com/b.yaml', 'https://example.com/own.yaml'],
     failover_enabled: "on",
     failover_primary: ["airport"],
     failover_backup: ["own"],
@@ -1428,7 +1594,8 @@ test("failover form renders separate airport and self-hosted pools end to end", 
 
 test("invalid failover choices fail before sending a generation request", async () => {
   const base = {
-    providers: "airport | https://example.com/a\nown | https://example.com/b",
+    provider_name: ['airport', 'own'],
+    provider_url: ['https://example.com/a', 'https://example.com/b'],
     failover_enabled: "on",
     failover_primary: ["airport"],
     failover_backup: ["own"],
@@ -1456,8 +1623,8 @@ test("invalid failover choices fail before sending a generation request", async 
 
 test("failover source labels are safe and refresh preserves independent selections", () => {
   const { element, fields } = page(false, {
-    providers:
-      "airport | https://example.com/a\n<img src=x> | https://example.com/b",
+    provider_name: ['airport', '<img src=x>'],
+    provider_url: ['https://example.com/a', 'https://example.com/b'],
   });
   const primary = element("#failover-primary-sources"),
     backup = element("#failover-backup-sources");
@@ -1476,7 +1643,8 @@ test("failover source labels are safe and refresh preserves independent selectio
   const previous = primary.children;
   element("#form-editor").oninput();
   assert.equal(primary.children, previous);
-  fields.providers += "\nnew | https://example.com/c";
+  fields.provider_name.push('new');
+  fields.provider_url.push('https://example.com/c');
   element("#form-editor").oninput();
   assert.equal(primary.children[0].children[0].checked, true);
   assert.equal(backup.children[1].children[0].checked, true);
@@ -1537,8 +1705,8 @@ test("suggested built-in groups exactly match generated groups in both modes", a
 
 test("subscription checkbox choices deduplicate names, render safe text and preserve selections", () => {
   const { context, element, fields } = page(false, {
-    providers:
-      "main | https://example.com/one\nmain | https://example.com/two\n<img src=x> | https://example.com/safe",
+    provider_name: ['main', 'main', '<img src=x>'],
+    provider_url: ['https://example.com/one', 'https://example.com/two', 'https://example.com/safe'],
   });
   const sources = {
     children: [],
@@ -1590,11 +1758,13 @@ test("subscription checkbox choices deduplicate names, render safe text and pres
     original,
     "unchanged sources must not replace focused checkbox DOM",
   );
-  fields.providers += "\nbackup | https://example.com/backup";
+  fields.provider_name.push('backup');
+  fields.provider_url.push('https://example.com/backup');
   refresh();
   assert.equal(sources.children[0].children[0].checked, true);
   assert.equal(sources.children[2].children[0].checked, false);
-  fields.providers = "backup | https://example.com/backup";
+  fields.provider_name = ['backup'];
+  fields.provider_url = ['https://example.com/backup'];
   refresh();
   assert.deepEqual(
     sources.children.map((label) => label.children[0].value),
@@ -1604,8 +1774,8 @@ test("subscription checkbox choices deduplicate names, render safe text and pres
 
 test("checked subscription sources join my_proxy or a new group without editing YAML", async () => {
   const { element, requests } = page(false, {
-    providers:
-      "main | https://example.com/one.yaml\nmain | https://example.com/two.yaml\nbackup | https://example.com/backup.yaml",
+    provider_name: ['main', 'main', 'backup'],
+    provider_url: ['https://example.com/one.yaml', 'https://example.com/two.yaml', 'https://example.com/backup.yaml'],
     subscription_group_id: ["1", "2"],
     subscription_group_name: ["my_proxy", "combined"],
     subscription_group_sources_1: ["main"],
@@ -1649,7 +1819,8 @@ test("checked subscription sources join my_proxy or a new group without editing 
 
 test("subscription cards targeting the same group combine their checkbox selections", async () => {
   const { element, requests } = page(false, {
-    providers: "a | https://example.com/a\nb | https://example.com/b",
+    provider_name: ['a', 'b'],
+    provider_url: ['https://example.com/a', 'https://example.com/b'],
     subscription_group_id: ["1", "3"],
     subscription_group_name: ["my_proxy", "my_proxy"],
     subscription_group_sources_1: ["a"],
@@ -1664,7 +1835,8 @@ test("subscription cards targeting the same group combine their checkbox selecti
 test("empty or stale subscription selections fail before sending a request", async () => {
   for (const selected of [[], ["removed"]]) {
     const { element, requests } = page(false, {
-      providers: "main | https://example.com/a",
+      provider_name: ['main'],
+      provider_url: ['https://example.com/a'],
       subscription_group_id: ["1"],
       subscription_group_name: ["my_proxy"],
       subscription_group_sources_1: selected,
@@ -1677,7 +1849,8 @@ test("empty or stale subscription selections fail before sending a request", asy
 
 test("custom group names are dictionary keys rather than JavaScript prototypes", async () => {
   const { element, requests } = page(false, {
-    providers: "main | https://example.com/a",
+    provider_name: ['main'],
+    provider_url: ['https://example.com/a'],
     subscription_group_id: ["1"],
     subscription_group_name: ["__proto__"],
     subscription_group_sources_1: ["main"],
@@ -1696,11 +1869,9 @@ test("custom group names are dictionary keys rather than JavaScript prototypes",
 
 test("same-name subscription rows merge every source and deduplicate exact repeats end to end", async () => {
   const { element, requests } = page(false, {
-    providers: [
-      "main | https://example.com/one.yaml",
-      "main | https://example.com/two.yaml | Second",
-      "main | https://example.com/one.yaml",
-    ].join("\n"),
+    provider_name: ['main', 'main', 'main'],
+    provider_url: ['https://example.com/one.yaml', 'https://example.com/two.yaml', 'https://example.com/one.yaml'],
+    provider_prefix: ['', 'Second', ''],
   });
   assert.match(html, /同名订阅自动合并来源/);
   await element("#form").onsubmit({ preventDefault() {} });

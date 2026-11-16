@@ -5,139 +5,90 @@ require 'tmpdir'
 require 'timeout'
 require_relative '../lib/subscription_store'
 
+# V2 is deliberately NOT a migration: legacy plaintext/credentials stay offline.
 class SubscriptionStoreMigrationTest < Minitest::Test
-  CONFIG = "# exact snapshot\r\nproxy-groups: []\r\nrules: []\r\n"
-  SOURCE = "# original source\nproxy_providers: []\nunused: private-source\n"
+  CONFIG = "proxy-groups: []\nrules: []\n"
 
   def setup
     @directory = Dir.mktmpdir
+    @db_path = File.join(@directory, SubscriptionStore::DATABASE)
+    @lock_path = File.join(@directory, SubscriptionStore::LOCK)
+    @old_session, @old_recovery, @old_token = Array.new(3) { SecureRandom.hex(32) }
     @legacy_path = File.join(@directory, 'subscriptions.json')
-    @db_path = File.join(@directory, 'subscriptions.sqlite3')
-    @lock_path = File.join(@directory, 'subscriptions.lock')
-    @session, @recovery, @owner, @id, @read_token = Array.new(5) { SecureRandom.hex(32) }
-    @data = {
-      'version' => 1,
-      'owners' => { @owner => { 'session_hash' => Digest::SHA256.hexdigest(@session), 'recovery_hash' => Digest::SHA256.hexdigest(@recovery) } },
-      'subscriptions' => { @id => { 'owner' => @owner, 'token' => @read_token, 'config' => CONFIG, 'updated_at' => '2024-01-02T03:04:05Z' } }
-    }
-    File.write(@lock_path, '') # Existing JSON deployment's stable lock.
+    @legacy = JSON.generate('version' => 1, 'owners' => { 'old' => {
+      'session_hash' => Digest::SHA256.hexdigest(@old_session),
+      'recovery_hash' => Digest::SHA256.hexdigest(@old_recovery) } },
+      'subscriptions' => { 'old' => { 'token' => @old_token, 'config' => CONFIG } })
+    File.binwrite(@legacy_path, @legacy)
   end
 
   def teardown
     FileUtils.remove_entry(@directory)
   end
 
-  def write_legacy(data = @data)
-    File.binwrite(@legacy_path, JSON.generate(data))
-  end
-
-  def test_import_preserves_ids_hashes_exact_payloads_timestamps_and_legacy_defaults
-    named_id = SecureRandom.hex(32)
-    @data['subscriptions'][named_id] = @data['subscriptions'][@id].merge('token' => SecureRandom.hex(32), 'name' => '工作电脑', 'source' => SOURCE)
-    write_legacy
-    original = File.binread(@legacy_path)
-    store = SubscriptionStore.new(@directory)
-    assert_equal [nil, nil], store.identity(@session)
-    assert_equal [@id, named_id], store.list(@session).map { |row| row['id'] }
-    assert_equal '未命名配置', store.list(@session).first['name']
-    assert_equal '2024-01-02T03:04:05Z', store.list(@session).first['updated_at']
-    assert_nil store.source(@session, @id)['source']
-    assert_equal SOURCE, store.source(@session, named_id)['source']
-    assert_equal CONFIG.b, store.read(@read_token.b).b
-    assert_equal original, File.binread(@legacy_path)
-    assert_equal 0o600, File.stat(@legacy_path).mode & 0o777
+  def test_old_json_keys_sessions_and_links_are_not_imported_or_modified
+    old_lock = File.join(@directory, 'subscriptions.lock')
+    File.write(old_lock, 'sqlite3-v1\n')
+    store = nil
+    _out, warning = capture_io { store = SubscriptionStore.new(@directory) }
+    assert_includes warning, '不兼容旧 Key'
+    assert_includes warning, '可能含明文'
+    assert_equal 401, assert_raises(WebError) { store.list(@old_session) }.status
+    assert_equal 404, assert_raises(WebError) { store.recover(@old_recovery) }.status
+    assert_equal 404, assert_raises(WebError) { store.read(@old_token) }.status
+    session, code = store.identity(@old_session)
+    refute_equal @old_session, session
+    refute_equal @old_recovery, code
+    assert_empty store.list(session)
+    assert_equal @legacy, File.binread(@legacy_path)
+    assert_equal 'sqlite3-v1\n', File.read(old_lock)
     assert_equal SubscriptionStore::MARKER, File.read(@lock_path)
-    store.transaction do |db|
-      assert_equal @data['owners'][@owner]['session_hash'], db.get_first_value('SELECT session_hash FROM sessions WHERE owner = ?', [@owner])
-      assert_in_delta Time.now.to_i + SubscriptionStore::SESSION_TTL, db.get_first_value('SELECT expires_at FROM sessions WHERE owner = ?', [@owner]), 5
-      assert_equal @data['owners'][@owner]['recovery_hash'], db.get_first_value('SELECT recovery_hash FROM owners WHERE id = ?', [@owner])
-    end
-    session, = store.recover(@recovery)
-    assert_equal 2, store.list(@session).size
-    another, = store.recover(@recovery)
-    assert_equal 2, store.list(another).size
-    assert_equal CONFIG, SubscriptionStore.new(@directory).read(@read_token)
-    assert_equal 2, SubscriptionStore.new(@directory).list(session).size
-    refute_includes File.binread(@db_path), @session
-    refute_includes File.binread(@db_path), @recovery
   end
 
-  def test_restart_never_reimports_stale_or_corrupt_backup_and_missing_database_fails_closed
-    write_legacy
+  def test_old_sqlite_file_is_left_byte_for_byte_unchanged
+    old_path = File.join(@directory, 'subscriptions.sqlite3')
+    db = SQLite3::Database.new(old_path)
+    db.execute_batch("CREATE TABLE old_data (plaintext TEXT); INSERT INTO old_data VALUES ('old-private-secret'); PRAGMA user_version = 1;")
+    db.close
+    original = File.binread(old_path)
     store = SubscriptionStore.new(@directory)
-    reset = store.change(@session, :reset, @id)
-    store.change(@session, :update, @id, CONFIG + '# updated', source: SOURCE)
-    session, = store.recover(@recovery)
-    reset_code = store.recovery(session)
-    File.write(@legacy_path, 'corrupt frozen backup')
-    restarted = SubscriptionStore.new(@directory)
-    assert_equal CONFIG + '# updated', restarted.read(reset['token'])
-    assert_equal SOURCE, restarted.source(session, @id)['source']
-    assert_equal 404, assert_raises(WebError) { restarted.read(@read_token) }.status
-    assert_equal 404, assert_raises(WebError) { restarted.recover(@recovery) }.status
-    assert_equal [nil, nil], restarted.recover(reset_code, session)
-    write_legacy # Even a valid old backup must not resurrect revoked credentials.
+    session, = store.identity(nil)
+    row = store.change(session, :create, nil, CONFIG)
+    assert_equal CONFIG, store.read(row['token'])
+    assert_equal original, File.binread(old_path)
+    refute_includes File.binread(@db_path), 'old-private-secret'
+    assert_equal 2, store.transaction { |connection| connection.get_first_value('PRAGMA user_version') }
+  end
+
+  def test_invalid_old_data_is_not_read_or_used_as_fallback
+    File.binwrite(@legacy_path, 'invalid plaintext old backup')
+    store = SubscriptionStore.new(@directory)
+    session, = store.identity(nil)
+    assert_empty store.list(session)
     File.unlink(@db_path)
     assert_equal 503, assert_raises(WebError) { SubscriptionStore.new(@directory) }.status
     assert_equal 503, assert_raises(WebError) { store.identity(nil) }.status
     refute File.exist?(@db_path)
+    assert_equal 'invalid plaintext old backup', File.read(@legacy_path)
   end
 
-  def test_bad_legacy_data_is_unchanged_and_never_becomes_an_empty_database
-    variants = ['', 'garbage', '{}', '{"version":1,"version":1,"owners":{},"subscriptions":{}}']
-    invalid_data = [
-      ->(data) { data['version'] = 2 },
-      ->(data) { data['owners'][@owner]['session_hash'] = 'invalid' },
-      ->(data) { data['subscriptions'][@id]['owner'] = SecureRandom.hex(32) },
-      ->(data) { data['subscriptions'][@id]['config'] = 'rules: [' },
-      ->(data) { data['subscriptions'][@id]['config'] = 'x' * (SubscriptionStore::MAX_CONFIG + 1) },
-      ->(data) { data['subscriptions'][@id]['source'] = '[]' },
-      ->(data) { data['subscriptions'][@id]['name'] = "bad\nname" },
-      ->(data) { data['subscriptions'][@id]['updated_at'] = nil },
-      ->(data) { data['owners'][SecureRandom.hex(32)] = data['owners'][@owner].dup },
-      ->(data) { data['owners'][SecureRandom.hex(32)] = data['owners'][@owner].merge('session_hash' => SecureRandom.hex(32)) },
-      ->(data) { data['owners'][SecureRandom.hex(32)] = data['owners'][@owner].merge('recovery_hash' => SecureRandom.hex(32)) },
-      ->(data) { data['subscriptions'][SecureRandom.hex(32)] = data['subscriptions'][@id].dup },
-      lambda do |data|
-        SubscriptionStore::MAX_PER_OWNER.times do
-          data['subscriptions'][SecureRandom.hex(32)] = data['subscriptions'][@id].merge('token' => SecureRandom.hex(32))
-        end
-      end
-    ]
-    invalid_data.each do |mutate|
-      data = Marshal.load(Marshal.dump(@data))
-      mutate.call(data)
-      variants << JSON.generate(data)
-    end
-    variants.each do |bytes|
-      File.binwrite(@legacy_path, bytes)
-      assert_equal 503, assert_raises(WebError) { SubscriptionStore.new(@directory) }.status
-      assert_equal bytes, File.binread(@legacy_path)
-      assert_equal '', File.read(@lock_path)
-      refute File.exist?(@db_path)
-      refute Dir.children(@directory).any? { |name| name.start_with?('.subscriptions-') }
-    end
-    write_legacy
-    assert_equal CONFIG, SubscriptionStore.new(@directory).read(@read_token)
-  end
-
-  def test_failed_import_rolls_back_and_can_retry_after_repair
-    @data['subscriptions'][SecureRandom.hex(32)] = @data['subscriptions'][@id].dup # SQL UNIQUE fails after first insert.
-    write_legacy
+  def test_corrupt_v2_or_marker_does_not_fall_back_to_old_data
+    SubscriptionStore.new(@directory)
+    File.binwrite(@db_path, 'corrupt-sensitive-v2')
+    assert_equal 503, assert_raises(WebError) { SubscriptionStore.new(@directory) }.status
+    assert_equal 'corrupt-sensitive-v2', File.binread(@db_path)
+    File.unlink(@db_path)
+    File.write(@lock_path, 'partial-marker')
     assert_equal 503, assert_raises(WebError) { SubscriptionStore.new(@directory) }.status
     refute File.exist?(@db_path)
-    assert_equal '', File.read(@lock_path)
-    @data['subscriptions'].delete(@data['subscriptions'].keys.last)
-    write_legacy
-    assert_equal 1, SubscriptionStore.new(@directory).list(@session).size
+    assert_equal @legacy, File.binread(@legacy_path)
   end
 
-  def test_crash_during_import_can_retry_without_partial_public_database
-    write_legacy
+  def test_crash_before_marker_can_retry_without_a_partial_public_database
     crashing_store = Class.new(SubscriptionStore) do
       private
 
-      def insert_subscription(db, id, row)
+      def create_schema(db)
         super
         exit! 77
       end
@@ -146,12 +97,12 @@ class SubscriptionStoreMigrationTest < Minitest::Test
     assert_equal 77, Process.wait2(pid).last.exitstatus
     refute File.exist?(@db_path)
     assert_equal '', File.read(@lock_path)
-    assert_equal CONFIG, SubscriptionStore.new(@directory).read(@read_token)
-    assert_equal 1, SubscriptionStore.new(@directory).list(@session).size
+    session, = SubscriptionStore.new(@directory).identity(nil)
+    assert_empty SubscriptionStore.new(@directory).list(session)
+    assert_equal @legacy, File.binread(@legacy_path)
   end
 
-  def test_crash_after_durable_marker_fails_closed_and_complete_temporary_database_is_recoverable
-    write_legacy
+  def test_crash_after_durable_marker_fails_closed_and_temporary_database_is_recoverable
     crashing_store = Class.new(SubscriptionStore) do
       private
 
@@ -165,36 +116,27 @@ class SubscriptionStoreMigrationTest < Minitest::Test
     assert_equal SubscriptionStore::MARKER, File.read(@lock_path)
     refute File.exist?(@db_path)
     assert_equal 503, assert_raises(WebError) { SubscriptionStore.new(@directory) }.status
-    temporary = Dir.glob(File.join(@directory, '.subscriptions-*.sqlite3')).fetch(0)
+    temporary = Dir.glob(File.join(@directory, '.subscriptions-v2-*.sqlite3')).fetch(0)
     assert_equal 0o600, File.stat(temporary).mode & 0o777
-    File.rename(temporary, @db_path) # Operator recovery, with service stopped.
-    assert_equal CONFIG, SubscriptionStore.new(@directory).read(@read_token)
+    File.rename(temporary, @db_path) # Operator recovery with the service stopped.
+    store = SubscriptionStore.new(@directory)
+    session, = store.identity(nil)
+    assert_empty store.list(session)
   end
 
-  def test_corrupt_sqlite_or_marker_does_not_fall_back_to_json
-    write_legacy
-    SubscriptionStore.new(@directory)
-    File.binwrite(@db_path, 'corrupt-sensitive-database')
-    assert_equal 503, assert_raises(WebError) { SubscriptionStore.new(@directory) }.status
-    assert_equal 'corrupt-sensitive-database', File.binread(@db_path)
-    File.unlink(@db_path)
-    File.write(@lock_path, 'partial-marker')
-    assert_equal 503, assert_raises(WebError) { SubscriptionStore.new(@directory) }.status
-    refute File.exist?(@db_path)
-  end
-
-  def test_concurrent_first_start_imports_only_once
-    write_legacy
+  def test_concurrent_first_start_initializes_only_once
     children = 4.times.map do
       fork do
         store = SubscriptionStore.new(@directory)
-        store.change(@session, :create, nil, CONFIG)
+        session, = store.identity(nil)
+        store.change(session, :create, nil, CONFIG)
         exit! 0
       end
     end
     children.each { |pid| assert Process.wait2(pid).last.success? }
-    assert_equal 5, SubscriptionStore.new(@directory).list(@session).size
-    assert_equal JSON.generate(@data), File.binread(@legacy_path)
+    store = SubscriptionStore.new(@directory)
+    store.transaction { |db| assert_equal 4, db.get_first_value('SELECT COUNT(*) FROM subscriptions') }
+    assert_equal @legacy, File.binread(@legacy_path)
   end
 end
 
@@ -216,7 +158,7 @@ class SubscriptionStoreSqliteTest < Minitest::Test
     @store.transaction do |db|
       ["SELECT owner FROM sessions WHERE session_hash = 'x' AND expires_at > 0", "SELECT id FROM owners WHERE recovery_hash = 'x'",
        'SELECT session_hash FROM sessions WHERE expires_at <= 1',
-       "SELECT config FROM subscriptions WHERE token = 'x'", "SELECT id FROM subscriptions WHERE owner = 'x'",
+       "SELECT config FROM subscriptions WHERE token_hash = 'x'", "SELECT id FROM subscriptions WHERE owner = 'x'",
        "SELECT source FROM subscriptions WHERE id = 'x' AND owner = 'x'"].each do |sql|
         details = db.execute("EXPLAIN QUERY PLAN #{sql}").map { |row| row['detail'] }.join(' ')
         assert_match(/SEARCH .*USING (COVERING )?INDEX/, details)
@@ -242,14 +184,14 @@ class SubscriptionStoreSqliteTest < Minitest::Test
       -> { @store.change(@session, :rename, @row['id'], name: 'changed') },
       -> { @store.change(@session, :reset, @row['id']) }, -> { @store.change(@session, :delete, @row['id']) }
     ]
-    before = File.binread(File.join(@directory, 'subscriptions.sqlite3'))
+    before = File.binread(File.join(@directory, 'subscriptions.v2.sqlite3'))
     operations.each do |operation|
       @store.define_singleton_method(:check_capacity) { |_db| raise SQLite3::IOException, 'sensitive internal error' }
       error = assert_raises(WebError, &operation)
       assert_equal 503, error.status
       refute_includes error.message, 'sensitive'
       @store.singleton_class.remove_method(:check_capacity)
-      assert_equal before, File.binread(File.join(@directory, 'subscriptions.sqlite3'))
+      assert_equal before, File.binread(File.join(@directory, 'subscriptions.v2.sqlite3'))
       assert_equal [@row], @store.list(@session)
       assert_equal 'source: original', @store.source(@session, @row['id'])['source']
       assert_equal CONFIG, @store.read(@row['token'])
@@ -261,7 +203,7 @@ class SubscriptionStoreSqliteTest < Minitest::Test
     # Reduce only the test budget; exercise the real per-row accounting path.
     limit = SubscriptionStore::MAX_BYTES
     SubscriptionStore.send(:remove_const, :MAX_BYTES)
-    SubscriptionStore.const_set(:MAX_BYTES, 3000)
+    SubscriptionStore.const_set(:MAX_BYTES, 5000)
     before = @store.list(@session)
     assert_equal 409, assert_raises(WebError) { @store.change(@session, :update, @row['id'], CONFIG + '# ' + ('x' * 3000)) }.status
     assert_equal before, @store.list(@session)
@@ -319,13 +261,13 @@ class SubscriptionStoreSqliteTest < Minitest::Test
     end
     SubscriptionStore.send(:remove_const, :MAX_BYTES)
     SubscriptionStore.const_set(:MAX_BYTES, used)
-    before = File.binread(File.join(@directory, 'subscriptions.sqlite3'))
+    before = File.binread(File.join(@directory, 'subscriptions.v2.sqlite3'))
     assert_equal 409, assert_raises(WebError) { @store.recover(@recovery) }.status
     assert_equal 409, assert_raises(WebError) { @store.identity(nil) }.status
     assert_equal [nil, nil], @store.recover(@recovery, @session)
     assert_equal [nil, nil], @store.identity(@session)
     assert_equal [@row], @store.list(@session)
-    assert_equal before, File.binread(File.join(@directory, 'subscriptions.sqlite3'))
+    assert_equal before, File.binread(File.join(@directory, 'subscriptions.v2.sqlite3'))
     # Resetting the recovery hash does not consume space or revoke devices.
     reset = @store.recovery(@session)
     assert_equal [nil, nil], @store.recover(reset, @session)

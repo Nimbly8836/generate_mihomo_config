@@ -42,6 +42,7 @@ jobs:
           node --test test/*_test.cjs
           ruby -Itest test/subscription_store_test.rb
           ruby -Itest test/subscription_store_migration_test.rb
+          ruby -Itest test/subscription_encryption_test.rb
           ruby -Itest test/web_subscriptions_test.rb
 
       - name: Set up Docker Buildx

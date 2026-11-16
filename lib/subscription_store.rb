@@ -7,6 +7,7 @@ require 'fileutils'
 require 'psych'
 require 'time'
 require 'sqlite3'
+require_relative 'subscription_crypto'
 
 class WebError < StandardError
   attr_reader :status
@@ -17,8 +18,8 @@ class WebError < StandardError
   end
 end
 
-# SQLite owns normal read/write locking. The stable flock file only coordinates
-# bootstrap/migration and remembers that an absent database must not be recreated.
+# SQLite owns locking. The stable marker prevents silently replacing a lost DB.
+# V2 deliberately never imports V1 plaintext stores or their credentials.
 class SubscriptionStore
   TOKEN = /\A[0-9a-f]{64}\z/
   MAX_CONFIG = 524_288
@@ -30,22 +31,21 @@ class SubscriptionStore
   MAX_PER_OWNER = 20
   SESSION_TTL = 365 * 24 * 60 * 60
   APPLICATION_ID = 0x4d484d53
-  MARKER = "sqlite3-v1\n"
-  EMPTY_BYTES = JSON.generate('version' => 1, 'owners' => {}, 'sessions' => {}, 'subscriptions' => {}).bytesize
+  DATABASE = 'subscriptions.v2.sqlite3'
+  LOCK = 'subscriptions.v2.lock'
+  MARKER = "sqlite3-encrypted-v2\n"
+  EMPTY_BYTES = 128
+  # Base64 expansion and the authenticated JSON envelope are included in limits.
+  MAX_ENVELOPE = ((MAX_CONFIG + 2) / 3) * 4 + 128
+  Access = Struct.new(:id, :key)
 
   def initialize(directory)
     @directory = File.expand_path(directory)
     FileUtils.mkdir_p(@directory, mode: 0o700)
     File.chmod(0o700, @directory)
-    @path = File.join(@directory, 'subscriptions.sqlite3')
-    @legacy_path = File.join(@directory, 'subscriptions.json')
-    lock_path = File.join(@directory, 'subscriptions.lock')
-    begin
-      lock = File.open(lock_path, File::RDWR | File::CREAT | File::EXCL, 0o600)
-      fresh = true
-    rescue Errno::EEXIST
-      lock = File.open(lock_path, File::RDWR)
-    end
+    @path = File.join(@directory, DATABASE)
+    lock_path = File.join(@directory, LOCK)
+    lock = File.open(lock_path, File::RDWR | File::CREAT, 0o600)
     begin
       lock.flock(File::LOCK_EX)
       File.chmod(0o600, lock_path)
@@ -57,17 +57,17 @@ class SubscriptionStore
         open_database(@path) { |db| verify_database(db) }
         mark_initialized(lock) if marker.empty?
       else
-        # Never resurrect the retained JSON backup after SQLite was installed.
         raise 'missing initialized database' unless marker.empty?
-        raise 'missing legacy database' unless fresh || File.exist?(@legacy_path)
 
-        legacy = load_legacy if File.exist?(@legacy_path)
-        install_database(lock, legacy)
+        install_database(lock)
       end
       stat = File.stat(@path)
       @file_identity = [stat.dev, stat.ino]
     ensure
       lock.close
+    end
+    if %w[subscriptions.sqlite3 subscriptions.json].any? { |name| File.exist?(File.join(@directory, name)) }
+      warn '检测到旧版订阅数据：v2 不兼容旧 Key / 会话 / 链接，旧文件未修改且可能含明文；请离线备份并单独处理。'
     end
   rescue SQLite3::Exception, SystemCallError, IOError, RuntimeError, WebError
     raise unavailable
@@ -94,15 +94,15 @@ class SubscriptionStore
         result
       end
     end
-  rescue SQLite3::Exception, SystemCallError, IOError, RuntimeError
+  rescue SQLite3::Exception, SystemCallError, IOError, RuntimeError, SubscriptionCrypto::Error
     raise unavailable
   end
 
   def owner(db, session)
-    id = session_owner(db, session)
-    raise WebError.new(401, '浏览器身份已失效，请恢复身份或重新打开我的订阅') unless id
+    access = session_owner(db, session)
+    raise WebError.new(401, '浏览器身份已失效，请恢复身份或重新打开我的订阅') unless access
 
-    id
+    access
   end
 
   def identity(session)
@@ -110,17 +110,17 @@ class SubscriptionStore
       next [nil, nil] if session_owner(db, session)
       raise WebError.new(409, '身份容量已满') if db.get_first_value('SELECT COUNT(*) FROM owners') >= MAX_OWNERS
 
-      id, recovery = token, token
-      insert_owner(db, id, 'recovery_hash' => digest(recovery))
-      [create_session(db, id), recovery]
+      access = Access.new(token, SubscriptionCrypto.key)
+      recovery = token
+      insert_owner(db, access, recovery)
+      [create_session(db, access), recovery]
     end
   end
 
-  # Codes are copied between devices through chats, notes and password fields, which add
-  # whitespace, zero-width characters, full-width digits, labels or autofilled prefixes.
-  # Accept the input only if it contains exactly one 64-character hex token.
   INVISIBLE = /[\s\u200B-\u200D\u2060\uFEFF]/
 
+  # Copy-artifact normalization is not password normalization: tokens are random
+  # 256-bit hex strings. Ambiguous/truncated inputs must never select a credential.
   def self.normalize_recovery(code)
     return unless code.is_a?(String) && code.bytesize <= 4096
 
@@ -137,40 +137,41 @@ class SubscriptionStore
     raise WebError.new(400, '恢复码格式不正确：应为 64 位 0–9 / a–f 字符。请重新完整复制，不要包含其他内容。') unless code
 
     transaction(write: true) do |db|
-      id = db.get_first_value('SELECT id FROM owners WHERE recovery_hash = ?', [digest(code)])
-      unless id
-        raise WebError.new(404, '未找到该恢复码：可能已被“重置恢复码”作废，' \
-                                '或当前访问的不是生成该码的同一服务（地址或数据目录不同）。')
+      row = db.get_first_row('SELECT id, recovery_key FROM owners WHERE recovery_hash = ?', [digest(code)])
+      unless row
+        raise WebError.new(404, '未找到该恢复码：可能属于不兼容的旧版，已被“重置恢复码”作废，或当前服务 / 数据目录不同。')
       end
-      next [nil, nil] if session_owner(db, session) == id
+      key = SubscriptionCrypto.unwrap(code, row['recovery_key'], "recovery:#{row['id']}:#{digest(code)}")
+      next [nil, nil] if session_owner(db, session)&.id == row['id']
 
-      # Recovery codes are reusable until explicitly reset. Never rotate another
-      # device's session, or pretend we can retrieve a stored plaintext code.
-      [create_session(db, id), nil]
+      [create_session(db, Access.new(row['id'], key)), nil]
     end
   end
 
   def recovery(session)
     transaction(write: true) do |db|
-      id = owner(db, session)
+      access = owner(db, session)
       code = token
-      db.execute('UPDATE owners SET recovery_hash = ? WHERE id = ?', [digest(code), id])
+      row = recovery_row(access, code)
+      db.execute('UPDATE owners SET recovery_hash = ?, recovery_key = ?, storage_bytes = ? WHERE id = ?',
+                 [row['recovery_hash'], row['recovery_key'], row_bytes(access.id, row), access.id])
       code
     end
   end
 
   def list(session)
     transaction do |db|
-      id = owner(db, session)
-      db.execute('SELECT id, token, updated_at, name, source IS NOT NULL AS has_source FROM subscriptions WHERE owner = ? ORDER BY rowid', [id]).map do |row|
-        row.merge('has_source' => row['has_source'] == 1)
+      access = owner(db, session)
+      db.execute('SELECT id, owner, token_hash, private_data, updated_at, source IS NOT NULL AS has_source FROM subscriptions WHERE owner = ? ORDER BY rowid', [access.id]).map do |row|
+        data = private_data(access, row)
+        summary(row['id'], data.merge('updated_at' => row['updated_at'], 'has_source' => row['has_source'] == 1))
       end
     end
   end
 
   def summary(id, row)
     { 'id' => id, 'token' => row['token'], 'updated_at' => row['updated_at'],
-      'name' => row['name'], 'has_source' => !row['source'].nil? }
+      'name' => row['name'], 'has_source' => row.fetch('has_source') { !row['source'].nil? } }
   end
 
   def validate_config(config)
@@ -185,53 +186,55 @@ class SubscriptionStore
   def source(session, id)
     id = id.encode(Encoding::UTF_8) if id.is_a?(String)
     transaction do |db|
-      owner_id = owner(db, session)
-      row = db.get_first_row('SELECT id, name, source FROM subscriptions WHERE id = ? AND owner = ?', [id, owner_id])
+      access = owner(db, session)
+      row = db.get_first_row('SELECT id, owner, token_hash, private_data, source FROM subscriptions WHERE id = ? AND owner = ?', [id, access.id])
       raise WebError.new(404, '订阅不存在') unless row
 
-      row
+      data = private_data(access, row)
+      text = SubscriptionCrypto.text(access.key, row['source'], "source:#{access.id}:#{id}") if row['source']
+      { 'id' => id, 'name' => data['name'], 'source' => text }
     end
   end
 
   def change(session, action, id = nil, config = nil, name: nil, source: nil)
     id = id.encode(Encoding::UTF_8) if id.is_a?(String)
     transaction(write: true) do |db|
-      owner_id = owner(db, session)
+      access = owner(db, session)
       if action == :create
-        if db.get_first_value('SELECT COUNT(*) FROM subscriptions') >= MAX_SUBSCRIPTIONS || db.get_first_value('SELECT COUNT(*) FROM subscriptions WHERE owner = ?', [owner_id]) >= MAX_PER_OWNER
+        if db.get_first_value('SELECT COUNT(*) FROM subscriptions') >= MAX_SUBSCRIPTIONS || db.get_first_value('SELECT COUNT(*) FROM subscriptions WHERE owner = ?', [access.id]) >= MAX_PER_OWNER
           raise WebError.new(409, '订阅容量已满')
         end
         id = token
-        row = { 'owner' => owner_id, 'token' => token, 'name' => '未命名配置' }
+        row = { 'owner' => access.id, 'token' => token, 'name' => '未命名配置' }
       else
-        row = db.get_first_row('SELECT owner, token, name, config, source, updated_at FROM subscriptions WHERE id = ? AND owner = ?', [id, owner_id])
-        raise WebError.new(404, '订阅不存在') unless row
+        encrypted = db.get_first_row('SELECT * FROM subscriptions WHERE id = ? AND owner = ?', [id, access.id])
+        raise WebError.new(404, '订阅不存在') unless encrypted
+
+        if action == :delete
+          db.execute('DELETE FROM subscriptions WHERE id = ? AND owner = ?', [id, access.id])
+          next({ 'deleted' => true })
+        end
+        row = private_data(access, encrypted).merge('owner' => access.id)
+        content_key = SubscriptionCrypto.decode_key(row.delete('key'))
+        row['config'] = SubscriptionCrypto.text(content_key, encrypted['config'], "config:#{access.id}:#{id}")
+        row['source'] = SubscriptionCrypto.text(access.key, encrypted['source'], "source:#{access.id}:#{id}") if encrypted['source']
       end
       case action
       when :create, :update
         validate_config(config)
         validate_source(source) unless source.nil?
         row['name'] = validate_name(name) unless name.nil?
-        row['config'] = config
-        # No history/drafts. A config-only legacy update clears any stale source.
-        row['source'] = source
+        row['config'], row['source'] = config, source
       when :rename
         row['name'] = validate_name(name)
       when :reset
         row['token'] = token
-      when :delete
-        db.execute('DELETE FROM subscriptions WHERE id = ? AND owner = ?', [id, owner_id])
-        next({ 'deleted' => true })
       else
         raise ArgumentError, 'unknown subscription action'
       end
       row['updated_at'] = Time.now.utc.iso8601
-      if action == :create
-        insert_subscription(db, id, row)
-      else
-        db.execute('UPDATE subscriptions SET token = ?, name = ?, config = ?, source = ?, updated_at = ?, storage_bytes = ? WHERE id = ? AND owner = ?',
-                   [row['token'], row['name'], row['config'], row['source'], row['updated_at'], row_bytes(id, row), id, owner_id])
-      end
+      row['has_source'] = !row['source'].nil?
+      persist_subscription(db, access, id, row, create: action == :create)
       summary(id, row)
     end
   end
@@ -240,22 +243,21 @@ class SubscriptionStore
     raise WebError.new(404, '订阅不存在') unless token.is_a?(String) && token.match?(TOKEN)
 
     transaction do |db|
-      # HTTP paths arrive as ASCII-8BIT; sqlite3 binds those as BLOB, not TEXT.
-      config = db.get_first_value('SELECT config FROM subscriptions WHERE token = ?', [token.encode(Encoding::UTF_8)])
-      raise WebError.new(404, '订阅不存在') unless config
+      row = db.get_first_row('SELECT id, owner, public_key, config FROM subscriptions WHERE token_hash = ?', [digest(token)])
+      raise WebError.new(404, '订阅不存在') unless row
 
-      config
+      key = SubscriptionCrypto.unwrap(token, row['public_key'], "public:#{row['owner']}:#{row['id']}:#{digest(token)}")
+      SubscriptionCrypto.text(key, row['config'], "config:#{row['owner']}:#{row['id']}")
     end
   end
 
   private
 
   def unavailable
-    WebError.new(503, '订阅存储不可用，请检查权限或从备份恢复')
+    WebError.new(503, '订阅存储不可用，请检查权限、密文完整性或从备份恢复；服务端无法找回丢失的密钥')
   end
 
   def open_database(path)
-    # No CREATE flag: a missing/unlinked live database must never become empty.
     db = SQLite3::Database.new(path, flags: SQLite3::Constants::Open::READWRITE)
     db.results_as_hash = true
     db.busy_timeout = 5000
@@ -268,7 +270,7 @@ class SubscriptionStore
   end
 
   def verify_version(db)
-    unless db.get_first_value('PRAGMA application_id') == APPLICATION_ID && db.get_first_value('PRAGMA user_version') == 1
+    unless db.get_first_value('PRAGMA application_id') == APPLICATION_ID && db.get_first_value('PRAGMA user_version') == 2
       raise 'invalid database version'
     end
   end
@@ -278,15 +280,13 @@ class SubscriptionStore
     raise 'invalid database journal mode' unless db.get_first_value('PRAGMA journal_mode') == 'delete'
     raise 'invalid database' unless db.get_first_value('PRAGMA quick_check') == 'ok' && db.execute('PRAGMA foreign_key_check').empty?
 
-    # Check the expected tables as well, including an otherwise empty database.
-    db.execute('SELECT id, recovery_hash, storage_bytes FROM owners LIMIT 0')
-    db.execute('SELECT session_hash, owner, expires_at, storage_bytes FROM sessions LIMIT 0')
-    db.execute('SELECT id, owner, token, name, config, source, updated_at, storage_bytes FROM subscriptions LIMIT 0')
+    db.execute('SELECT id, recovery_hash, recovery_key, storage_bytes FROM owners LIMIT 0')
+    db.execute('SELECT session_hash, owner, expires_at, wrapped_key, storage_bytes FROM sessions LIMIT 0')
+    db.execute('SELECT id, owner, token_hash, private_data, public_key, config, source, updated_at, storage_bytes FROM subscriptions LIMIT 0')
     check_capacity(db)
   end
 
   def check_capacity(db)
-    # Only small integer columns are aggregated; never load/serialize all YAML.
     bytes = EMPTY_BYTES + db.get_first_value('SELECT COALESCE(SUM(storage_bytes), 0) FROM owners') +
             db.get_first_value('SELECT COALESCE(SUM(storage_bytes), 0) FROM sessions') +
             db.get_first_value('SELECT COALESCE(SUM(storage_bytes), 0) FROM subscriptions')
@@ -300,32 +300,67 @@ class SubscriptionStore
   def session_owner(db, session)
     return unless session.is_a?(String) && session.match?(TOKEN)
 
-    db.get_first_value('SELECT owner FROM sessions WHERE session_hash = ? AND expires_at > ?', [digest(session), Time.now.to_i])
+    row = db.get_first_row('SELECT owner, expires_at, wrapped_key FROM sessions WHERE session_hash = ? AND expires_at > ?', [digest(session), Time.now.to_i])
+    return unless row
+
+    context = "session:#{row['owner']}:#{digest(session)}:#{row['expires_at']}"
+    Access.new(row['owner'], SubscriptionCrypto.unwrap(session, row['wrapped_key'], context))
   end
 
-  def create_session(db, owner_id)
+  def create_session(db, access)
     now = Time.now.to_i
     db.execute('DELETE FROM sessions WHERE expires_at <= ?', [now])
     session = token
-    insert_session(db, digest(session), owner_id, now + SESSION_TTL)
+    expires = now + SESSION_TTL
+    row = { 'owner' => access.id, 'expires_at' => expires,
+            'wrapped_key' => SubscriptionCrypto.wrap(session, access.key, "session:#{access.id}:#{digest(session)}:#{expires}") }
+    db.execute('INSERT INTO sessions (session_hash, owner, expires_at, wrapped_key, storage_bytes) VALUES (?, ?, ?, ?, ?)',
+               [digest(session), access.id, expires, row['wrapped_key'], row_bytes(digest(session), row)])
     session
   end
 
-  def insert_session(db, session_hash, owner_id, expires_at)
-    row = { 'owner' => owner_id, 'expires_at' => expires_at }
-    db.execute('INSERT INTO sessions (session_hash, owner, expires_at, storage_bytes) VALUES (?, ?, ?, ?)',
-               [session_hash, owner_id, expires_at, row_bytes(session_hash, row)])
+  def recovery_row(access, recovery)
+    { 'recovery_hash' => digest(recovery),
+      'recovery_key' => SubscriptionCrypto.wrap(recovery, access.key, "recovery:#{access.id}:#{digest(recovery)}") }
   end
 
-  def insert_owner(db, id, row)
-    row = { 'recovery_hash' => row['recovery_hash'] }
-    db.execute('INSERT INTO owners (id, recovery_hash, storage_bytes) VALUES (?, ?, ?)',
-               [id, row['recovery_hash'], row_bytes(id, row)])
+  def insert_owner(db, access, recovery)
+    row = recovery_row(access, recovery)
+    db.execute('INSERT INTO owners (id, recovery_hash, recovery_key, storage_bytes) VALUES (?, ?, ?, ?)',
+               [access.id, row['recovery_hash'], row['recovery_key'], row_bytes(access.id, row)])
   end
 
-  def insert_subscription(db, id, row)
-    db.execute('INSERT INTO subscriptions (id, owner, token, name, config, source, updated_at, storage_bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-               [id, row['owner'], row['token'], row['name'], row['config'], row['source'], row['updated_at'], row_bytes(id, row)])
+  def private_data(access, row)
+    data = JSON.parse(SubscriptionCrypto.text(access.key, row['private_data'], "private:#{access.id}:#{row['id']}"))
+    present = row.key?('has_source') ? row['has_source'] == 1 : !row['source'].nil?
+    unless data.is_a?(Hash) && data['name'].is_a?(String) && data['token'].is_a?(String) && data['token'].match?(TOKEN) && digest(data['token']) == row['token_hash'] && data['has_source'] == present
+      raise SubscriptionCrypto::Error, 'invalid encrypted metadata'
+    end
+    data
+  rescue JSON::ParserError
+    raise SubscriptionCrypto::Error, 'invalid encrypted metadata'
+  end
+
+  def persist_subscription(db, access, id, row, create:)
+    # Separate per-write content keys: public URL holders can NEVER unwrap the
+    # account key or source. Reset also rekeys content, not just its URL index.
+    key = SubscriptionCrypto.key
+    data = { 'name' => row['name'], 'token' => row['token'], 'key' => SubscriptionCrypto.encode_key(key),
+             'has_source' => !row['source'].nil? }
+    encrypted = {
+      'owner' => access.id, 'token_hash' => digest(row['token']), 'updated_at' => row['updated_at'],
+      'private_data' => SubscriptionCrypto.seal(access.key, JSON.generate(data), "private:#{access.id}:#{id}"),
+      'public_key' => SubscriptionCrypto.wrap(row['token'], key, "public:#{access.id}:#{id}:#{digest(row['token'])}"),
+      'config' => SubscriptionCrypto.seal(key, row['config'], "config:#{access.id}:#{id}"),
+      'source' => row['source'] && SubscriptionCrypto.seal(access.key, row['source'], "source:#{access.id}:#{id}")
+    }
+    columns = %w[owner token_hash updated_at private_data public_key config source]
+    values = columns.map { |column| encrypted[column] } + [row_bytes(id, encrypted)]
+    if create
+      db.execute("INSERT INTO subscriptions (#{columns.join(', ')}, storage_bytes, id) VALUES (#{(['?'] * 9).join(', ')})", values + [id])
+    else
+      db.execute("UPDATE subscriptions SET #{columns.map { |column| "#{column} = ?" }.join(', ')}, storage_bytes = ? WHERE id = ? AND owner = ?", values + [id, access.id])
+    end
   end
 
   def mark_initialized(lock)
@@ -337,32 +372,16 @@ class SubscriptionStore
     File.open(@directory) { |directory| directory.fsync }
   end
 
-  def install_database(lock, legacy)
-    temporary = File.join(@directory, ".subscriptions-#{token}.sqlite3")
+  def install_database(lock)
+    temporary = File.join(@directory, ".subscriptions-v2-#{token}.sqlite3")
     File.open(temporary, File::WRONLY | File::CREAT | File::EXCL, 0o600).close
     open_database(temporary) do |db|
       db.execute('PRAGMA journal_mode = DELETE')
-      db.transaction(:immediate) do
-        create_schema(db)
-        if legacy
-          expires_at = Time.now.to_i + SESSION_TTL
-          legacy['owners'].each do |id, row|
-            insert_owner(db, id, row)
-            insert_session(db, row['session_hash'], id, expires_at)
-          end
-          legacy['subscriptions'].each do |id, row|
-            insert_subscription(db, id, { 'owner' => row['owner'], 'token' => row['token'],
-                                         'name' => row.fetch('name', '未命名配置'), 'config' => row['config'],
-                                         'source' => row['source'], 'updated_at' => row['updated_at'] })
-          end
-        end
-        check_capacity(db)
-      end
+      db.transaction(:immediate) { create_schema(db) }
       verify_database(db)
     end
     File.open(temporary) { |file| file.fsync }
-    # Marker is durable BEFORE publication. A crash in this narrow window fails
-    # closed rather than reimporting stale credentials from the JSON backup.
+    # Durable marker BEFORE publication: a crash cannot silently recreate a DB.
     mark_initialized(lock)
     File.rename(temporary, @path)
     File.open(@directory) { |directory| directory.fsync }
@@ -376,12 +395,14 @@ class SubscriptionStore
       CREATE TABLE owners (
         id TEXT PRIMARY KEY NOT NULL CHECK (#{hex % %w[id id]}),
         recovery_hash TEXT NOT NULL UNIQUE CHECK (#{hex % %w[recovery_hash recovery_hash]}),
+        recovery_key TEXT NOT NULL CHECK (length(recovery_key) BETWEEN 1 AND 256),
         storage_bytes INTEGER NOT NULL CHECK (storage_bytes > 0)
       ) STRICT;
       CREATE TABLE sessions (
         session_hash TEXT PRIMARY KEY NOT NULL CHECK (#{hex % %w[session_hash session_hash]}),
         owner TEXT NOT NULL REFERENCES owners(id),
         expires_at INTEGER NOT NULL CHECK (expires_at > 0),
+        wrapped_key TEXT NOT NULL CHECK (length(wrapped_key) BETWEEN 1 AND 256),
         storage_bytes INTEGER NOT NULL CHECK (storage_bytes > 0)
       ) STRICT;
       CREATE INDEX sessions_owner ON sessions(owner);
@@ -389,56 +410,18 @@ class SubscriptionStore
       CREATE TABLE subscriptions (
         id TEXT PRIMARY KEY NOT NULL CHECK (#{hex % %w[id id]}),
         owner TEXT NOT NULL REFERENCES owners(id),
-        token TEXT NOT NULL UNIQUE CHECK (#{hex % %w[token token]}),
-        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND #{MAX_NAME}),
-        config TEXT NOT NULL CHECK (length(CAST(config AS BLOB)) BETWEEN 1 AND #{MAX_CONFIG}),
-        source TEXT CHECK (source IS NULL OR length(CAST(source AS BLOB)) BETWEEN 1 AND #{MAX_SOURCE}),
+        token_hash TEXT NOT NULL UNIQUE CHECK (#{hex % %w[token_hash token_hash]}),
+        private_data TEXT NOT NULL CHECK (length(private_data) BETWEEN 1 AND 2048),
+        public_key TEXT NOT NULL CHECK (length(public_key) BETWEEN 1 AND 256),
+        config TEXT NOT NULL CHECK (length(CAST(config AS BLOB)) BETWEEN 1 AND #{MAX_ENVELOPE}),
+        source TEXT CHECK (source IS NULL OR length(CAST(source AS BLOB)) BETWEEN 1 AND #{MAX_ENVELOPE}),
         updated_at TEXT NOT NULL,
         storage_bytes INTEGER NOT NULL CHECK (storage_bytes > 0)
       ) STRICT;
       CREATE INDEX subscriptions_owner ON subscriptions(owner);
       PRAGMA application_id = #{APPLICATION_ID};
-      PRAGMA user_version = 1;
+      PRAGMA user_version = 2;
     SQL
-  end
-
-  # Older JSON gems ignore allow_duplicate_key, so retain a duplicate-checking
-  # object class too. Never silently discard ambiguous legacy credentials.
-  class LegacyObject < Hash
-    def []=(key, value)
-      raise 'duplicate legacy key' if key?(key)
-
-      super
-    end
-  end
-
-  def load_legacy
-    File.chmod(0o600, @legacy_path)
-    raise 'invalid store size' unless File.size(@legacy_path).between?(1, MAX_BYTES)
-
-    data = JSON.parse(File.binread(@legacy_path), object_class: LegacyObject, allow_duplicate_key: false)
-    valid = data.is_a?(Hash) && data['version'] == 1 && data['owners'].is_a?(Hash) && data['subscriptions'].is_a?(Hash)
-    raise 'invalid store' unless valid
-    raise 'invalid store limits' if data['owners'].size > MAX_OWNERS || data['subscriptions'].size > MAX_SUBSCRIPTIONS
-
-    data['owners'].each do |id, row|
-      raise 'invalid owner' unless id.match?(TOKEN) && row.is_a?(Hash) && %w[session_hash recovery_hash].all? { |key| row[key].is_a?(String) && row[key].match?(TOKEN) }
-    end
-    counts = Hash.new(0)
-    data['subscriptions'].each do |id, row|
-      unless id.match?(TOKEN) && row.is_a?(Hash) && data['owners'].key?(row['owner']) && row['token'].is_a?(String) && row['token'].match?(TOKEN) && row['updated_at'].is_a?(String)
-        raise 'invalid subscription'
-      end
-      counts[row['owner']] += 1
-      raise 'invalid owner subscription limit' if counts[row['owner']] > MAX_PER_OWNER
-
-      validate_config(row['config'])
-      validate_name(row['name']) if row.key?('name')
-      validate_source(row['source']) unless row['source'].nil?
-    end
-    data
-  rescue StandardError
-    raise unavailable
   end
 
   def validate_name(name)
@@ -455,7 +438,6 @@ class SubscriptionStore
   end
 
   def parse_yaml(text)
-    # The same pre-materialization safeguards apply to snapshots AND sources.
     tree = Psych.parse_stream(text)
     raise WebError.new(422, 'YAML 配置无效') unless tree.children.size == 1
 
@@ -465,8 +447,7 @@ class SubscriptionStore
     raise WebError.new(422, 'YAML 配置无效')
   end
 
-  # Count an alias's cached subtree cost, not just its single syntax node. This
-  # bounds repeated merge/copy work without actually expanding shared subtrees.
+  # Count cached subtree costs before expanding aliases or YAML merge keys.
   def yaml_work(node, anchors, depth = 0)
     raise WebError.new(422, '配置结构过于复杂') if depth > 64
 
@@ -482,7 +463,7 @@ class SubscriptionStore
       end
     end
     anchor = node.respond_to?(:anchor) && node.anchor
-    anchors[anchor] = nil if anchor # Incomplete anchors cannot reference themselves.
+    anchors[anchor] = nil if anchor
     cost = 1
     (node.children || []).each do |child|
       cost += yaml_work(child, anchors, depth + 1)

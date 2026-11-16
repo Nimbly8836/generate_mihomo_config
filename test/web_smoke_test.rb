@@ -181,6 +181,42 @@ class WebSmokeTest < Minitest::Test
     assert_equal 'DIRECT', config.fetch('rule-providers').fetch('sports_rules').fetch('proxy')
   end
 
+  def test_encrypted_subscription_identity_publish_recover_and_source_in_runtime_image
+    http = Net::HTTP.new(BASE.host, BASE.port, nil)
+    http.open_timeout = 5
+    http.read_timeout = 15
+    post = lambda do |path, payload, cookie = nil|
+      message = Net::HTTP::Post.new(path)
+      message['Content-Type'] = 'application/json'
+      message['Origin'] = BASE.to_s.delete_suffix('/')
+      message['X-Mihomo-Request'] = '1'
+      message['Cookie'] = cookie if cookie
+      message.body = JSON.generate(payload)
+      http.request(message)
+    end
+    identity = post.call('/api/identity', {})
+    assert_equal '200', identity.code
+    code = JSON.parse(identity.body).fetch('recovery_code')
+    cookie = identity.fetch('set-cookie').split(';').first
+    config = "secret: smoke-private\nproxy-groups: []\nrules: []\n"
+    source = "proxy_providers: []\n# smoke-source-private\n"
+    published = post.call('/api/subscriptions', { 'config' => config, 'source' => source, 'name' => 'smoke-private-name' }, cookie)
+    assert_equal '201', published.code
+    row = JSON.parse(published.body)
+    assert_equal config, request(URI(row.fetch('url')).path).body
+    recovery = post.call('/api/identity/recover', { 'recovery_code' => code })
+    assert_equal '200', recovery.code
+    second = recovery.fetch('set-cookie').split(';').first
+    source_path = "/api/subscriptions/#{row.fetch('id')}/source"
+    unauthenticated = request(source_path)
+    assert_equal '401', unauthenticated.code
+    message = Net::HTTP::Get.new(source_path)
+    message['Cookie'] = second
+    loaded = http.request(message)
+    assert_equal '200', loaded.code
+    assert_equal source, JSON.parse(loaded.body).fetch('source')
+  end
+
   def test_dns_split_default_and_disabled_settings_via_generate_api
     [nil, false].each do |split|
       values = { 'web_secret' => 'test-only' }

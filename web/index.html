@@ -80,7 +80,11 @@
     #ip4p-hint { margin: 8px 0 0 26px; font-size: 12px; }
     .entry-card { margin: 20px 0; padding: 20px; min-width: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--background); }
     legend { padding: 0 8px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
-    #add-wg, #add-rule-provider { width: 100%; border-style: dashed; min-height: 44px; }
+    #add-provider, #add-wg, #add-rule-provider { width: 100%; border-style: dashed; min-height: 44px; }
+    .provider-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px 12px; margin: 12px 0; padding: 12px; }
+    .provider-entry > label { margin: 0; }
+    .provider-entry > details { grid-column: 1 / -1; margin: 0; }
+    .provider-entry > [data-remove] { grid-column: 2; grid-row: 1; }
     #add-wg::before, #add-rule-provider::before { content: '+'; font-size: 18px; font-weight: 400; }
     [data-remove] { color: var(--destructive); background: transparent; }
     [data-remove]:hover:not(:disabled) { background: var(--destructive-background); border-color: var(--destructive); }
@@ -178,7 +182,9 @@
         <a id="advanced-link" href="#advanced-settings">高级配置</a>
       </nav>
       <div class="sections">
-      <section id="subscriptions"><header class="section-header"><h2>节点订阅</h2></header><p id="providers-hint" class="hint">每行：名称 | URL | 前缀；前缀可省略。URL 请填写 Clash 类型的订阅链接。同名订阅自动合并来源，完全重复的条目只保留一份。</p><textarea name="providers" aria-label="节点订阅列表" aria-describedby="providers-hint" placeholder="main | https://example.com/sub.yaml | Main"></textarea>
+      <section id="subscriptions"><header class="section-header"><h2>节点订阅</h2></header><p id="providers-hint" class="hint">填写 Clash 类型的订阅链接即可；名称与前缀可选。同名订阅自动合并来源，完全重复的条目只保留一份。</p>
+        <div id="provider-entries"></div>
+        <button type="button" id="add-provider">+ 添加订阅</button>
         <details id="subscription-group-settings">
           <summary>把订阅节点加入分组</summary>
           <p class="hint">选择目标组并勾选订阅，所选订阅的节点会一起加入该组；同名来源一起选择。可使用 my_proxy 或输入新组名，不需要手写 YAML。已有组的节点和筛选条件保留。</p>
@@ -292,12 +298,14 @@
   <dialog id="subscription-dialog" aria-labelledby="subscription-title">
     <div class="dialog-header"><h2 id="subscription-title">我的配置订阅</h2><button id="close-subscriptions" type="button">关闭</button></div>
     <p class="hint">选择已发布配置，点击编辑加载源文件。修改后须重新生成并手动更新才会生效，原订阅链接不变。无需注册，当前浏览器只能管理自己的配置。</p>
+    <p class="hint">加密存储 v2 不兼容旧版恢复码、会话和订阅链接；旧数据不会自动导入或删除。</p>
     <label>已发布配置<select id="subscription-list" aria-label="已发布配置" size="4"></select></label>
     <label>只读订阅链接<input id="subscription-url" readonly></label>
     <div class="action-buttons"><button id="edit-subscription" type="button" disabled>编辑源配置</button><button id="copy-subscription" type="button" disabled>复制链接</button></div>
     <details><summary>更多操作</summary><div class="action-buttons"><button id="rename-subscription" type="button" disabled>重命名</button><button id="update-subscription" type="button" disabled>用最新生成配置更新</button><button id="reset-subscription" type="button" disabled>重置链接</button><button id="delete-subscription" type="button" disabled>删除订阅</button></div></details>
     <details id="recovery-settings"><summary>身份与恢复码</summary>
     <p class="hint">恢复码是长期管理密钥，请离线保存。清除 Cookie 或换设备后可重复导入，多台设备可同时登录，不会注销其他设备。只有主动重置恢复码才会废弃旧码，重置不会退出已登录设备。会话最长一年；Cookie 和恢复码均丢失后无法再管理。</p>
+    <p id="storage-security-hint" class="hint">配置、名称及订阅令牌加密保存，恢复码仅存摘要和密钥密文。恢复码与 Cookie 均丢失后，服务端无法找回管理权限和源配置；已有订阅链接仍可下载成品。仅保护数据库泄露，不防运行中的服务或运营者读取请求明文。</p>
     <label>恢复码（仅本页显示，请离线保存）<input id="recovery-code" readonly autocomplete="off" spellcheck="false"></label>
     <div class="action-buttons"><button id="copy-recovery" type="button" disabled>复制 / 导出恢复码</button><button id="rotate-recovery" type="button">重置恢复码</button></div>
     <label>导入恢复码<input id="import-code" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" placeholder="粘贴 64 位恢复码"></label>
@@ -305,6 +313,20 @@
     <p id="subscription-message" class="hint" role="status" aria-live="polite" hidden></p>
   </dialog>
 
+  <template id="provider-template">
+    <div class="entry-card provider-entry" data-entry>
+      <input type="hidden" name="provider_id">
+      <label>订阅 URL<input name="provider_url" type="url" placeholder="https://example.com/sub.yaml" aria-describedby="providers-hint"></label>
+      <details>
+        <summary>名称与前缀（可选）</summary>
+        <div class="grid">
+          <label>名称（留空自动命名）<input name="provider_name"></label>
+          <label>节点前缀（可选）<input name="provider_prefix"></label>
+        </div>
+      </details>
+      <button type="button" data-remove>移除此订阅</button>
+    </div>
+  </template>
   <template id="wg-template">
     <fieldset class="entry-card" data-entry>
       <legend>WG 内网节点</legend>
@@ -473,8 +495,20 @@
       document.querySelector('#subscription-group-targets').replaceChildren(...groups.map(name => { const option = document.createElement('option'); option.value = name; return option; }));
       updateSubscriptionSources(data);
     }
+    function readProviders(data, validate = false) {
+      return data.getAll('provider_url').flatMap((_url, index) => {
+        const url = textAt(data, 'provider_url', index), name = textAt(data, 'provider_name', index), prefix = textAt(data, 'provider_prefix', index);
+        if (!url && !name && !prefix) return [];
+        const label = `订阅第 ${index + 1} 项 URL`;
+        if (validate) requireHttpUrl(required(url, label), label);
+        if (!url) return [];
+        const provider = { name: name || `provider${textAt(data, 'provider_id', index)}`, url };
+        if (prefix) provider.prefix = prefix;
+        return [provider];
+      });
+    }
     function subscriptionNames(data) {
-      return [...new Set(lines(data.get('providers')).map(line => line.split('|')[0].trim()).filter(Boolean))];
+      return [...new Set(readProviders(data).map(provider => provider.name))];
     }
     function updateSubscriptionSources(data) {
       const names = subscriptionNames(data), signature = JSON.stringify(names);
@@ -550,6 +584,21 @@
         if (event.target.matches('[data-remove]')) { event.target.closest('[data-entry]').remove(); updateGroupHelp(); }
       };
     }
+    let providerSequence = 0;
+    function addProvider() {
+      const card = document.querySelector('#provider-template').content.firstElementChild.cloneNode(true);
+      const id = String(++providerSequence);
+      card.querySelector('[name="provider_id"]').value = id;
+      card.querySelector('[name="provider_name"]').placeholder = `provider${id}`;
+      document.querySelector('#provider-entries').append(card);
+      updateGroupHelp();
+      return card;
+    }
+    document.querySelector('#add-provider').onclick = () => addProvider().querySelector('[name="provider_url"]').focus();
+    document.querySelector('#provider-entries').onclick = event => {
+      if (event.target.matches('[data-remove]')) { event.target.closest('[data-entry]').remove(); updateGroupHelp(); }
+    };
+    addProvider();
     setMode(mode);
 
     function required(value, label) {
@@ -632,7 +681,7 @@
       const targets = targetNames(data);
       const values = {
         port: integer(data.get('port'), '端口', 1, 65535), web_port: integer(data.get('web_port'), 'Web 端口', 1, 65535),
-        group_mode: data.get('group_mode'), dns_split_cn_foreign: data.get('dns_split_cn_foreign') === 'on', proxy_providers: [], local_proxies: [], local_rules: [],
+        group_mode: data.get('group_mode'), dns_split_cn_foreign: data.get('dns_split_cn_foreign') === 'on', proxy_providers: readProviders(data, true), local_proxies: [], local_rules: [],
         proxy_rules: manualRules(data.get('proxy_rules'), '代理规则'), direct_rules: manualRules(data.get('direct_rules'), '直连规则'), group_rules: Object.create(null),
         group_providers: readGroupProviders(data),
         wireguard: readWireguard(data), custom_rule_providers: readRuleProviders(data, targets),
@@ -655,13 +704,6 @@
       if (data.get('ip4p') === 'on') overrides.experimental = {'dialer-ip4p-convert': true};
       if (Object.keys(overrides).length) values.config_overrides = overrides;
       if (data.get('web_secret').trim()) values.web_secret = data.get('web_secret').trim();
-      lines(data.get('providers')).forEach((line, index) => {
-        const fields = line.split('|').map(value => value.trim());
-        if (fields.length < 2 || fields.length > 3 || !fields[0]) throw new Error(`订阅第 ${index + 1} 行请写“名称 | URL | 前缀”`);
-        const provider = { name: fields[0], url: requireHttpUrl(fields[1], `订阅第 ${index + 1} 行`) };
-        if (fields[2]) provider.prefix = fields[2];
-        values.proxy_providers.push(provider);
-      });
       lines(data.get('group_rules')).forEach((line, index) => {
         const split = line.indexOf(':');
         const group = line.slice(0, split).trim();

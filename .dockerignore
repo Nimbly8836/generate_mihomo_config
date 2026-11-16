@@ -9,6 +9,7 @@
 !lib/wireguard_config.rb
 !lib/failover_config.rb
 !lib/subscription_store.rb
+!lib/subscription_crypto.rb
 !lib/web_security.rb
 !web/
 !web/index.html
