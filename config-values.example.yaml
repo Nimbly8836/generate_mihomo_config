@@ -5,7 +5,8 @@
 port: 7890
 web_port: 9090
 tun_device: utun-mihomo
-dns_split_cn_foreign: false
+# 默认开启：国内直连国内 DNS，其他域名经 proxy 查询国外 DNS；不使用 fallback 混合筛选。
+dns_split_cn_foreign: true
 # 可与 IPv6 同时开启：仅 AI 域名使用真实 IPv4，过滤 AAAA/HTTPS，普通域名不受影响。
 # 必须经过 Mihomo DNS 且 AI 规则集加载成功；不控制机场服务器的 IPv6 出站。
 ai_ipv4_only: false
@@ -22,6 +23,10 @@ config_overrides: {}
 #   ipv6: true
 #   dns:
 #     ipv6: true
+#     nameserver-policy:
+#       "+.office.lan": ["192.168.1.1#DIRECT"]  # 替换为真实内网 DNS，确保其可达
+#   tun:
+#     inet6-address: [fdfe:dcba:9876::1/126]  # TUN 地址，不是 DNS fake-IP 地址池
 #   experimental:
 #     dialer-ip4p-convert: true  # 需要核心支持对应实验功能
 
@@ -177,7 +182,7 @@ url_test:
   tolerance: 50
   lazy: false  # 持续健康检查；也用于订阅默认的 health-check
 
-# basic 默认只保留 18 条常用例外；compat 恢复 89 条历史兼容列表。
+# basic 保留 18 条常用例外，compat 保留 89 条历史例外；两者另加 private 规则集（共 19 / 90 条）。
 fake_ip_filter_mode: basic
 # 向所选列表追加，不会改变这些域名的流量分流策略。
 fake_ip_filter:

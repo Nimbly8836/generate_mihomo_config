@@ -1162,7 +1162,63 @@ class GenerateMihomoConfigTest < Minitest::Test
       assert_equal 'mips', config.fetch('tun').fetch('stack')
       assert_equal false, config.fetch('ipv6')
       assert_equal false, config.fetch('dns').fetch('ipv6')
-      assert_equal false, config.fetch('tun').fetch('inet6')
+      refute config.fetch('tun').key?('inet6')
+      assert_equal ['fdfe:dcba:9876::1/126'], config.fetch('tun').fetch('inet6-address')
+    end
+  end
+
+  def test_dns_split_defaults_to_explicit_policy_and_separate_bootstrap
+    with_generated_config(provider_present_values) do |config, path|
+      dns = config.fetch('dns')
+      assert_equal %w[223.5.5.5 119.29.29.29], dns.fetch('default-nameserver')
+      assert_equal false, dns.fetch('respect-rules')
+      assert_equal ['https://1.1.1.1/dns-query#proxy', 'https://dns.google/dns-query#proxy'], dns.fetch('nameserver')
+      expected_direct = ['https://doh.pub/dns-query#DIRECT', 'https://dns.alidns.com/dns-query#DIRECT']
+      assert_equal expected_direct, dns.fetch('proxy-server-nameserver')
+      assert_equal expected_direct, dns.fetch('direct-nameserver')
+      assert_equal expected_direct, dns.fetch('nameserver-policy').fetch('rule-set:cn')
+      assert_equal ['rcode://success'], dns.fetch('nameserver-policy').fetch('rule-set:private')
+      assert_equal true, dns.fetch('direct-nameserver-follow-policy')
+      refute dns.key?('fallback')
+      refute dns.key?('fallback-filter')
+      refute dns.fetch('nameserver-policy').keys.any? { |key| key.start_with?('geosite:') }
+      assert_mihomo_valid(path) if mihomo_available?
+    end
+    with_generated_config(provider_present_values.merge('dns_split_cn_foreign' => false)) do |config, _path|
+      dns = config.fetch('dns')
+      assert_equal dns.fetch('direct-nameserver'), dns.fetch('nameserver')
+      refute dns.fetch('nameserver-policy').key?('rule-set:cn')
+      refute dns.key?('fallback')
+    end
+  end
+
+  def test_dns_local_policy_overrides_private_default_and_retains_other_policies
+    values = empty_provider_values([]).merge('ai_ipv4_only' => true, 'config_overrides' => {
+      'dns' => { 'nameserver-policy' => { '+.office.lan' => ['192.0.2.53#DIRECT'] } },
+      'tun' => { 'inet6-address' => ['fd00:1234::1/126'] }
+    })
+    with_generated_config(values) do |config, _path|
+      policy = config.fetch('dns').fetch('nameserver-policy')
+      assert_equal '+.office.lan', policy.keys.first
+      assert_equal ['192.0.2.53#DIRECT'], policy.fetch('+.office.lan')
+      assert policy.key?('rule-set:private')
+      assert policy.key?('rule-set:cn')
+      assert policy.keys.any? { |key| key.start_with?('rule-set:openai_domain') }
+      assert_equal ['fd00:1234::1/126'], config.fetch('tun').fetch('inet6-address')
+    end
+  end
+
+  def test_dns_split_rejects_non_boolean_values_without_overwriting_output
+    ['false', 'true', [], {}, 1].each do |value|
+      Dir.mktmpdir('invalid-dns-split') do |dir|
+        input, output = File.join(dir, 'values.yaml'), File.join(dir, 'config.yaml')
+        File.write(input, YAML.dump('dns_split_cn_foreign' => value))
+        File.write(output, 'keep-existing')
+        _stdout, stderr, status = Open3.capture3(RbConfig.ruby, GENERATOR, '-v', input, '-t', TEMPLATE, '-o', output)
+        refute status.success?
+        assert_includes stderr, 'dns_split_cn_foreign must be true or false'
+        assert_equal 'keep-existing', File.read(output)
+      end
     end
   end
 
@@ -1189,18 +1245,15 @@ class GenerateMihomoConfigTest < Minitest::Test
           assert_includes dns.fetch('fake-ip-filter'), key
           assert_equal baseline.fetch('dns').fetch('fake-ip-filter'), dns.fetch('fake-ip-filter') - [key]
           dns.fetch('nameserver-policy').fetch(key).each do |url|
-            assert_includes url, '#disable-ipv6=true&disable-qtype-65=true'
+            assert_includes url, '#ai&disable-ipv6=true&disable-qtype-65=true'
           end
           key.delete_prefix('rule-set:').split(',').each do |name|
             assert_equal 'domain', config.fetch('rule-providers').fetch(name).fetch('behavior')
           end
-          if split
-            assert dns.fetch('nameserver-policy').key?('geosite:private,cn')
-            assert_equal baseline.fetch('dns').fetch('fallback'), dns.fetch('fallback')
-          else
-            assert_equal [key], dns.fetch('nameserver-policy').keys
-            refute dns.key?('fallback')
-          end
+          assert dns.fetch('nameserver-policy').key?('rule-set:cn') if split
+          assert_equal ['rcode://success'], dns.fetch('nameserver-policy').fetch('rule-set:private')
+          refute dns.key?('fallback')
+          refute dns.key?('fallback-filter')
           assert_equal baseline.fetch('rules'), config.fetch('rules')
           assert_equal baseline.fetch('proxy-groups'), config.fetch('proxy-groups')
           assert_mihomo_valid(path) if mihomo_available?
@@ -1244,7 +1297,7 @@ class GenerateMihomoConfigTest < Minitest::Test
       assert_equal true, config.fetch('dns').fetch('ipv6')
       assert_equal true, config.fetch('experimental').fetch('dialer-ip4p-convert')
       assert_equal 'fake-ip', config.fetch('dns').fetch('enhanced-mode')
-      assert_includes config.fetch('dns').fetch('nameserver'), 'https://doh.pub/dns-query'
+      assert_includes config.fetch('dns').fetch('nameserver'), 'https://1.1.1.1/dns-query#proxy'
       assert_includes config.fetch('dns').fetch('fake-ip-filter'), '*.lan'
       assert_equal values.fetch('local_proxies'), config.fetch('proxies')
       assert_equal 'https://example.com/subscription.yaml',
@@ -1341,7 +1394,8 @@ class GenerateMihomoConfigTest < Minitest::Test
     values = empty_provider_values([]).merge('fake_ip_filter' => ['+.my-device.test', '*.lan'])
     with_generated_config(values) do |config, path|
       filters = config.fetch('dns').fetch('fake-ip-filter')
-      assert_equal 19, filters.length
+      assert_equal 20, filters.length
+      assert_includes filters, 'rule-set:private'
       %w[localhost *.lan *.local +.pool.ntp.org stun.*.* +.msftconnecttest.com +.my-device.test].each do |entry|
         assert_includes filters, entry
       end
@@ -1355,7 +1409,8 @@ class GenerateMihomoConfigTest < Minitest::Test
     values = empty_provider_values([]).merge('fake_ip_filter_mode' => 'compat')
     with_generated_config(values) do |config, path|
       filters = config.fetch('dns').fetch('fake-ip-filter')
-      assert_equal 89, filters.length
+      assert_equal 90, filters.length
+      assert_includes filters, 'rule-set:private'
       %w[music.163.com time7.*.com +.srv.nintendo.net +.nflxvideo.net *.ffxiv.com].each do |entry|
         assert_includes filters, entry
       end

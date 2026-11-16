@@ -94,8 +94,9 @@ tun:
   strict-route: false
   # TUN MTU
   mtu: 1500
-  # 禁用 ipv6
-  inet6: false
+  # 顶层 ipv6 开启后生效；仍受系统 IPv6 检查与实际网络环境约束。
+  inet6-address:
+    - fdfe:dcba:9876::1/126
 
 # ========================
 # DNS 设置
@@ -113,84 +114,55 @@ dns:
   # 仅 dns.ipv6 开启时返回 IPv6 fake-IP；不改变默认禁用 IPv6 的行为。
   fake-ip-range6: fc00::/18
 
-  # 仅用于解析下方 DoH/DoT 服务器自身域名的传统 DNS
+  # 只用于 DNS 上游域名的启动解析，不是普通网站的备用解析器。
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
-    - 1.1.1.1
-    - 8.8.8.8
+  # 显式指定每个 DNS 的出站；不依赖 DNS 服务地址命中网站分流规则。
+  respect-rules: false
+  # 节点域名独立直连解析，避免“先连代理才能解析代理节点”的循环。
+  proxy-server-nameserver:
+    - "https://doh.pub/dns-query#DIRECT"
+    - "https://dns.alidns.com/dns-query#DIRECT"
 
-  # 主 DNS，优先使用国内低延迟解析器
   nameserver:
-    - https://doh.pub/dns-query
-    - https://dns.alidns.com/dns-query
-
-  # 直连请求二次解析使用的 DNS
-  direct-nameserver:
-    - https://doh.pub/dns-query
-    - https://dns.alidns.com/dns-query
-<% if dns_split_cn_foreign || ai_ipv4_only -%>
-  # 直连二次解析也遵循分域名策略；普通域名仍使用原有 DNS。
-  direct-nameserver-follow-policy: true
-<% end -%>
 <% if dns_split_cn_foreign -%>
-
-  # 回退 DNS，优先使用境外解析器提高抗污染能力
-  fallback:
-    - https://1.1.1.1/dns-query
-    - https://dns.google/dns-query
-    - tls://8.8.4.4
-    - tls://1.0.0.1
+    # 未命中专用策略的域名经 proxy 查询国外 DNS；不并发发给国内上游。
+    - "https://1.1.1.1/dns-query#proxy"
+    - "https://dns.google/dns-query#proxy"
+<% else -%>
+    # 显式关闭分流时保留国内默认解析。
+    - "https://doh.pub/dns-query#DIRECT"
+    - "https://dns.alidns.com/dns-query#DIRECT"
 <% end -%>
-<% if dns_split_cn_foreign || ai_ipv4_only -%>
+
+  # DIRECT 出口需要真实地址时优先国内解析；匹配下方策略时遵循策略。
+  direct-nameserver:
+    - "https://doh.pub/dns-query#DIRECT"
+    - "https://dns.alidns.com/dns-query#DIRECT"
+  direct-nameserver-follow-policy: true
 
   nameserver-policy:
+    # 私有域名不外发公共 DNS。用 config_overrides 为实际内网域名指定解析器。
+    "rule-set:private":
+      - "rcode://success"
 <% if ai_ipv4_only -%>
-    # 仅 AI 域名过滤 AAAA 和可能带 ipv6hint 的 HTTPS 记录；不关闭全局 IPv6。
-    # 使用与默认 nameserver 相同的 DoH，避免为此引入新的 DNS 出口依赖。
+    # AI 经 ai 策略组查询国外 DNS，同时过滤 AAAA/HTTPS 地址提示。
     "rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain":
-      - "https://doh.pub/dns-query#disable-ipv6=true&disable-qtype-65=true"
-      - "https://dns.alidns.com/dns-query#disable-ipv6=true&disable-qtype-65=true"
+      - "https://1.1.1.1/dns-query#ai&disable-ipv6=true&disable-qtype-65=true"
+      - "https://dns.google/dns-query#ai&disable-ipv6=true&disable-qtype-65=true"
 <% end -%>
 <% if dns_split_cn_foreign -%>
-    # 内网和中国域名优先走国内 DNS
-    "geosite:private,cn":
-      - https://doh.pub/dns-query
-      - https://dns.alidns.com/dns-query
-    "+.lan":
-      - 223.5.5.5
-    "+.local":
-      - 223.5.5.5
-    "+.arpa":
-      - 223.5.5.5
-<% end -%>
-<% end -%>
-<% if dns_split_cn_foreign -%>
-
-  # 满足条件时优先采用 fallback 结果
-  fallback-filter:
-    # 对解析结果做 GeoIP 判断
-    geoip: true
-    # 以中国大陆为可信区域
-    geoip-code: CN
-    # 这些 geosite 命中时优先 fallback
-    geosite:
-      - gfw
-    # 这些网段结果视为可疑
-    ipcidr:
-      - 240.0.0.0/4
-    # 这些域名优先使用 fallback 结果
-    domain:
-      - "+.google.com"
-      - "+.facebook.com"
-      - "+.youtube.com"
-      - "+.openai.com"
-      - "+.chatgpt.com"
+    "rule-set:cn":
+      - "https://doh.pub/dns-query#DIRECT"
+      - "https://dns.alidns.com/dns-query#DIRECT"
 <% end -%>
 
   # 返回真实 IP 的 DNS 兼容例外，不决定流量是否直连。
   # basic 为精简默认；compat 保留历史音乐/游戏等完整例外。
   fake-ip-filter:
+    # 私有名称走真实解析，默认空答案或用户指定的内网策略，不返回合成地址。
+    - "rule-set:private"
 <% if ai_ipv4_only -%>
     # AI 使用真实 IPv4 解析，防止 IPv6 fake-IP 绕过 nameserver-policy 的 AAAA 过滤。
     - "rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain"

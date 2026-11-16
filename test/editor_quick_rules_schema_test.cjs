@@ -20,6 +20,13 @@ test('AI IPv4 DNS option is a documented opt-in boolean', () => {
   assert.match(schema.properties.ai_ipv4_only.description, /DNS/);
 });
 
+test('DNS splitting is a documented default-on boolean', () => {
+  assert.equal(schema.properties.dns_split_cn_foreign.type, 'boolean');
+  assert.equal(schema.properties.dns_split_cn_foreign.default, true);
+  assert.match(schema.properties.dns_split_cn_foreign.description, /proxy/);
+  assert.match(schema.properties.dns_split_cn_foreign.description, /nameserver-policy/);
+});
+
 // No validator dependency is added. These assertions inspect schema structure,
 // not arbitrary instance validity; the optional Ajv test below validates instances.
 test('all quick-rule sections reference the shared legacy/new union', () => {

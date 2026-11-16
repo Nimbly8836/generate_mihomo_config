@@ -214,10 +214,12 @@
         <div class="sections">
       <section id="experimental">
         <header class="section-header"><h2>实验功能</h2></header>
+        <label class="checkbox"><input name="dns_split_cn_foreign" type="checkbox" checked aria-describedby="dns-split-hint">国内外 DNS 分流</label>
+        <p id="dns-split-hint" class="hint">默认开启：国内域名直连国内 DNS，其他域名经 proxy 查询国外 DNS；节点域名单独直连解析。私有域名默认返回空答案，内网 DNS 请在 YAML 的 nameserver-policy 中指定。关闭后默认使用国内 DNS，AI IPv4 策略仍独立生效。</p>
         <label class="checkbox"><input name="enable_ipv6" type="checkbox" aria-describedby="enable-ipv6-hint">启用 IPv6</label>
-        <p id="enable-ipv6-hint" class="hint">默认禁用。启用后会同时打开 Mihomo IPv6、DNS IPv6 和 TUN IPv6（inet6）；需要核心、网络和 DNS 上游都支持 IPv6。</p>
+        <p id="enable-ipv6-hint" class="hint">默认禁用。启用后打开顶层 IPv6 与 DNS AAAA；TUN 使用 inet6-address，仍受系统 IPv6 检查和网络连通性约束。不会自动设置 SKIP_SYSTEM_IPV6_CHECK。</p>
         <label class="checkbox"><input name="ai_ipv4_only" type="checkbox" aria-describedby="ai-ipv4-hint">AI 域名仅解析 IPv4</label>
-        <p id="ai-ipv4-hint" class="hint">默认关闭，可与“启用 IPv6”同时开启。仅过滤经 Mihomo DNS 查询的 AI 域名 AAAA/HTTPS 记录，普通域名仍可使用 IPv6；不控制机场服务器的 IPv6 出站，也不阻止绕过 Mihomo 的连接。</p>
+        <p id="ai-ipv4-hint" class="hint">默认关闭，可与“启用 IPv6”同时开启。经 ai 策略组查询国外 DNS，并过滤 AI 域名 AAAA/HTTPS 记录；普通域名仍可使用 IPv6，不控制机场服务器的 IPv6 出站，也不阻止绕过 Mihomo 的连接。</p>
         <label class="checkbox"><input name="ip4p" type="checkbox" aria-describedby="ip4p-hint">启用 IP4P（实验功能）</label>
         <p id="ip4p-hint" class="hint">仅影响表单模式。需要支持 dialer-ip4p-convert 的 Mihomo 核心；不会自动开启 IPv6 或修改 WG 节点。YAML 模式请使用 config_overrides 配置。</p>
       </section>
@@ -627,7 +629,7 @@
       const targets = targetNames(data);
       const values = {
         port: integer(data.get('port'), '端口', 1, 65535), web_port: integer(data.get('web_port'), 'Web 端口', 1, 65535),
-        group_mode: data.get('group_mode'), proxy_providers: [], local_proxies: [], local_rules: [],
+        group_mode: data.get('group_mode'), dns_split_cn_foreign: data.get('dns_split_cn_foreign') === 'on', proxy_providers: [], local_proxies: [], local_rules: [],
         proxy_rules: manualRules(data.get('proxy_rules'), '代理规则'), direct_rules: manualRules(data.get('direct_rules'), '直连规则'), group_rules: Object.create(null),
         group_providers: readGroupProviders(data),
         wireguard: readWireguard(data), custom_rule_providers: readRuleProviders(data, targets),
@@ -645,7 +647,7 @@
       if (data.get('enable_ipv6') === 'on') {
         overrides.ipv6 = true;
         overrides.dns = {ipv6: true};
-        overrides.tun = {inet6: true};
+        overrides.tun = {'inet6-address': ['fdfe:dcba:9876::1/126']};
       }
       if (data.get('ip4p') === 'on') overrides.experimental = {'dialer-ip4p-convert': true};
       if (Object.keys(overrides).length) values.config_overrides = overrides;

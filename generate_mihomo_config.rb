@@ -15,7 +15,7 @@ DEFAULT_SCALARS = {
   'port' => 7890,
   'web_port' => 9090,
   'tun_device' => 'utun-mihomo',
-  'dns_split_cn_foreign' => false,
+  'dns_split_cn_foreign' => true,
   'group_mode' => 'simple'
 }.freeze
 
@@ -226,6 +226,15 @@ class TemplateContext
 
   def group_mode
     (@values['group_mode'] || @values['group-mode'] || 'simple').to_s
+  end
+
+  def dns_split_cn_foreign
+    value = @values.fetch('dns_split_cn_foreign', true)
+    unless value == true || value == false
+      warn 'dns_split_cn_foreign must be true or false'
+      exit 1
+    end
+    value
   end
 
   def ai_ipv4_only

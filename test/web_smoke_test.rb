@@ -181,6 +181,25 @@ class WebSmokeTest < Minitest::Test
     assert_equal 'DIRECT', config.fetch('rule-providers').fetch('sports_rules').fetch('proxy')
   end
 
+  def test_dns_split_default_and_disabled_settings_via_generate_api
+    [nil, false].each do |split|
+      values = { 'web_secret' => 'test-only' }
+      values['dns_split_cn_foreign'] = split unless split.nil?
+      response = request('/api/generate', 'values' => values)
+      assert_equal '200', response.code
+      config = Psych.safe_load(JSON.parse(response.body).fetch('config'), aliases: true)
+      dns = config.fetch('dns')
+      assert_equal split != false, dns.fetch('nameserver').all? { |url| url.end_with?('#proxy') }
+      assert_equal split != false, dns.fetch('nameserver-policy').key?('rule-set:cn')
+      assert_equal ['rcode://success'], dns.fetch('nameserver-policy').fetch('rule-set:private')
+      assert dns.fetch('proxy-server-nameserver').all? { |url| url.end_with?('#DIRECT') }
+      refute dns.key?('fallback')
+      refute dns.key?('fallback-filter')
+      refute config.fetch('tun').key?('inet6')
+      assert_equal ['fdfe:dcba:9876::1/126'], config.fetch('tun').fetch('inet6-address')
+    end
+  end
+
   def test_ai_ipv4_dns_preserves_ipv6_via_generate_api
     values = { 'ai_ipv4_only' => true, 'web_secret' => 'test-only',
                'config_overrides' => { 'ipv6' => true, 'dns' => { 'ipv6' => true } } }

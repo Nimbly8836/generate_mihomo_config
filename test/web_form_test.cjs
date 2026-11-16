@@ -520,6 +520,7 @@ function page(ip4p, extraFields = {}) {
     group_rules: "",
     ip4p: ip4p ? "on" : null,
     enable_ipv6: null,
+    dns_split_cn_foreign: 'on',
     ...extraFields,
   };
   const requests = [];
@@ -956,13 +957,28 @@ test("IP4P is an opt-in checkbox with a core compatibility notice", () => {
   assert.match(html, /需要支持 dialer-ip4p-convert/);
 });
 
+test("DNS splitting defaults on in the advanced form and can be explicitly disabled", async () => {
+  assert.match(html, /name="dns_split_cn_foreign" type="checkbox" checked/);
+  const advanced = html.slice(html.indexOf('<details id="advanced-settings"'), html.indexOf('<div id="file-editor"'));
+  assert.match(advanced, /name="dns_split_cn_foreign"/);
+  for (const enabled of [true, false]) {
+    const { element, requests } = page(false, { dns_split_cn_foreign: enabled ? 'on' : '' });
+    await element('#form').onsubmit({ preventDefault() {} });
+    assert.equal(requests[0].values.dns_split_cn_foreign, enabled);
+    const config = renderConfig(requests[0].values);
+    assert.equal(config.dns.nameserver.some(url => url.endsWith('#proxy')), enabled);
+    assert.equal(config.dns.fallback, undefined);
+    assert.ok(config.dns['proxy-server-nameserver'].every(url => url.endsWith('#DIRECT')));
+  }
+});
+
 test("IPv6 is an opt-in advanced setting and enables all relevant Mihomo layers", async () => {
   const { element, requests } = page(false, { enable_ipv6: "on" });
   await element("#form").onsubmit({ preventDefault() {} });
   assert.deepEqual(requests[0].values.config_overrides, {
     ipv6: true,
     dns: { ipv6: true },
-    tun: { inet6: true },
+    tun: { 'inet6-address': ['fdfe:dcba:9876::1/126'] },
   });
 });
 
@@ -1016,7 +1032,7 @@ test("IP4P and IPv6 overrides are merged in the form", async () => {
   assert.deepEqual(requests[0].values.config_overrides, {
     ipv6: true,
     dns: { ipv6: true },
-    tun: { inet6: true },
+    tun: { 'inet6-address': ['fdfe:dcba:9876::1/126'] },
     experimental: { "dialer-ip4p-convert": true },
   });
 });

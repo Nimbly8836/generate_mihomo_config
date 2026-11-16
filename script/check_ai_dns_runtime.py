@@ -78,11 +78,15 @@ def run_case(directory, upstream, enabled, mode):
     except (json.JSONDecodeError, subprocess.SubprocessError) as error:
         raise AssertionError('Could not decode the locally generated test configuration') from error
     dns = config['dns']
-    # Replace transport endpoints only; retain generated policy filters and IPv6 pools.
-    for key in ['nameserver', 'direct-nameserver', 'default-nameserver']:
+    # DNS address-family test only. The separate split runtime check verifies proxy transports.
+    # Use a localhost UDP fixture here, dropping group suffixes but retaining query-type flags.
+    for key in ['nameserver', 'direct-nameserver', 'default-nameserver', 'proxy-server-nameserver']:
         dns[key] = [upstream]
     for key, servers in dns.get('nameserver-policy', {}).items():
-        dns['nameserver-policy'][key] = [upstream + '#' + address.partition('#')[2] for address in servers]
+        if all(address.startswith('rcode://') for address in servers):
+            continue
+        dns['nameserver-policy'][key] = [upstream + '#' + '&'.join(
+            part for part in address.partition('#')[2].split('&') if part.startswith('disable-')) for address in servers]
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -91,7 +95,7 @@ def run_case(directory, upstream, enabled, mode):
         controller = sock.getsockname()[1]
     dns.update({'listen': f'127.0.0.1:{port}', 'use-hosts': False, 'use-system-hosts': False})
     providers = {}
-    for name, domain in zip(PROVIDERS, DOMAINS, strict=True):
+    for name, domain in zip([*PROVIDERS, 'cn', 'private'], [*DOMAINS, 'china.runtime.example.org', 'private.runtime.example.org'], strict=True):
         path = directory / f'{name}.yaml'
         path.write_text(f'payload:\n  - {domain}\n')
         providers[name] = {'type': 'file', 'behavior': 'domain', 'format': 'yaml', 'path': str(path)}

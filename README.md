@@ -43,8 +43,49 @@ HOST=127.0.0.1 PORT=4567 ruby web_server.rb
 若浏览器限制导致自动复制失败，会选中文本并提示手动复制。预览不会额外保存生成内容到浏览器；请妥善保管其中的订阅和密钥。
 
 表单的“高级配置 → 实验功能”中提供 **启用 IPv6** 和 **启用 IP4P（实验功能）** 开关，默认都不勾选。
-启用 IPv6 会同时生成 `ipv6: true`、`dns.ipv6: true` 和 `tun.inet6: true`；需要核心、网络和 DNS 上游都支持 IPv6。
+启用 IPv6 会生成 `ipv6: true`、`dns.ipv6: true` 和 `tun.inet6-address: [fdfe:dcba:9876::1/126]`；地址列表用于 TUN 网卡，不是 DNS fake-IP 池。已移除无效的 `tun.inet6` 布尔字段。TUN IPv6 仍需系统/上游支持；不会自动设置 `SKIP_SYSTEM_IPV6_CHECK=1`。有地址冲突时通过 `config_overrides.tun.inet6-address` 修改。
 启用 IP4P 后生成 `experimental.dialer-ip4p-convert: true`，不自动开启 IPv6 或修改 WG 节点；需要运行配置的 Mihomo 核心支持这个字段。这些开关只影响表单模式，YAML 模式仍以编辑内容为准。
+
+### 国内外 DNS 分流
+
+`dns_split_cn_foreign` 现在默认 **true**（旧版默认 false）。Web“高级配置 → 实验功能”也默认勾选“国内外 DNS 分流”。这是明确的上游分工，不再使用 `fallback` 并发查询、GeoIP 筛选或已废弃的 `fallback-filter.geosite`：
+
+| 用途 | DNS / 查询出口 |
+| --- | --- |
+| 国内域名（`rule-set:cn`） | 腾讯/阿里 DoH，显式 `#DIRECT` |
+| 其他域名的本地真实解析 | Cloudflare / Google DoH，显式 `#proxy` |
+| AI（启用 `ai_ipv4_only`） | 同类国外 DoH，经 `#ai`，保留 AAAA / HTTPS 过滤 |
+| 代理节点自身域名 | 独立 `proxy-server-nameserver`，国内 DoH `#DIRECT`，不依赖代理 |
+| DNS 上游自身域名的启动解析 | `default-nameserver`，223.5.5.5 / 119.29.29.29 |
+| DIRECT 出口二次解析 | 国内 `direct-nameserver`；`direct-nameserver-follow-policy: true`，有匹配策略则遵循策略 |
+| 私有域名（`rule-set:private`） | 无配置时 `rcode://success` 返回空答案，不外发；请配置真实内网 DNS |
+
+明确填写 `dns_split_cn_foreign: false` 可以恢复国内默认 DNS；独立的节点解析、私有域名保护和 AI 开关仍生效。`respect-rules: false` 是刻意选择：每个 DNS 已显式指定 `#proxy / #ai / #DIRECT`，不依赖 DNS 服务器地址偶然匹配网站规则。国外上游/代理失败时不自动把目标域名发给国内 DNS。上游列表用于冗余，不是按书写顺序逐个尝试的优先队列。
+
+注意：`proxy` 或 `ai` 如果被手动选成 `DIRECT`，相应 DNS 也会跟随直连；不创建隐藏的强制出口。空订阅池默认拒绝，纯直连无节点配置仍遵循原有组选择。Fake-IP 查询可能直接合成地址、支持域名的代理也可能远端解析，所以本表不意味着每次网站访问都发生本地 DNS 查询。
+
+**内网 DNS 需要手动配置**，不能猜测你的路由器或 WG DNS。以下只是示例，请替换为实际地址并确保路由可达；已有 `config_overrides` 时合并，不要重复键：
+
+```yaml
+config_overrides:
+  dns:
+    nameserver-policy:
+      "+.office.lan": ["192.168.1.1#DIRECT"]
+      # 若你确实有统一内网解析器，也可显式覆盖整个 private 策略：
+      # "rule-set:private": ["192.168.1.1#DIRECT"]
+```
+
+用户明确填写的策略会排在模板策略之前；未命中的私有域名仍返回空答案。`private` 集合也加入 fake-IP 排除列表，避免返回合成地址。`hosts` / 系统 hosts 仍按核心默认逻辑先处理；`.local` 设备发现涉及 mDNS，普通 DNS 策略不能代替 mDNS。
+
+这是默认行为变更：升级后重新生成并更新订阅，不会自动改写已发布的成品或私人 values。已有 `config_overrides.dns` 依然最高优先，旧的 nameserver-policy / fallback / 列表覆盖可能改变新策略，请检查生成结果。旧私人文件里“默认 false / fallback”的注释也不会自动更新。
+
+纯本地验证（Python 3.10+、Ruby、mihomo，不启用 TUN、不使用私人订阅或公网 DNS）：
+
+```bash
+python3 script/check_dns_split_runtime.py
+```
+
+脚本检查国内/国外/AI 的实际解析路径、真实 HTTP 代理 CONNECT、节点启动解析、私有域名空答案与自定义内网 DNS、以及代理失败时不回落国内 DNS。公网 DoH 可达性和系统 TUN 接管需在实际环境另行验证；本次运行核心版本为 Mihomo 1.19.34。
 
 ### 保留 IPv6，仅让 AI 域名解析 IPv4
 
@@ -60,7 +101,7 @@ config_overrides:
 
 此选项复用 `openai_domain / claude_domain / gemini_domain / copilot_domain / ai_domain` 五个域名规则集：
 
-- 用 `nameserver-policy` 为匹配域名指定带 `disable-ipv6=true` 的 DoH，过滤 AAAA；同时设置 `disable-qtype-65=true`，过滤可能包含 `ipv6hint` 的 HTTPS DNS 记录（不是禁用 HTTPS 网站）。使用与模板默认 DNS 相同的 doh.pub / dns.alidns.com，不额外引入境外 DNS 可达性依赖。
+- 用 `nameserver-policy` 为匹配域名指定带 `disable-ipv6=true` 的 DoH，过滤 AAAA；同时设置 `disable-qtype-65=true`，过滤可能包含 `ipv6hint` 的 HTTPS DNS 记录（不是禁用 HTTPS 网站）。使用 Cloudflare / Google DoH，经 `#ai` 查询；不会被国内 DNS 策略或旧版 fallback 抢先。即使关闭普通 DNS 分流，该 AI 专用策略仍经 ai 出站。
 - 将同一组 AI 域名加入 blacklist 型 `fake-ip-filter`，使它们走真实 IPv4 解析。仅添加 nameserver-policy 不够：IPv6 fake-IP 合成可能绕过上游 AAAA 过滤。
 - 普通域名仍遵循原有 DNS 设置。模板提供 `fake-ip-range6: fc00::/18`，在 `dns.ipv6: true` 时支持普通域名的 IPv6 fake-IP；默认关闭 IPv6 的行为不变。
 - 可与 `dns_split_cn_foreign` 和 basic/compat 过滤列表共用，不改 AI 分流策略或代理组选择。开关自身不会自动开启全局 IPv6。
@@ -69,7 +110,7 @@ config_overrides:
 
 `config_overrides` 保持最高优先级：覆盖相关 `nameserver-policy`、整个 `fake-ip-filter`，或改用 whitelist/rule 型过滤模式，都需要自行保留/适配 AI 排除策略。更换配置后应清理客户端 DNS 缓存并重连应用，不能指望已建立的连接立刻换地址。
 
-需要支持上述参数的 Mihomo 核心，已在 1.19.33 验证。可运行纯本地测试（需要 Python 3.10+、Ruby、mihomo；不使用真实订阅，不启用 TUN）：
+需要支持上述参数的 Mihomo 核心，选择性 IPv4 逻辑曾在 1.19.33 验证，本次 DNS 分流重构在 1.19.34 复测。可运行纯本地测试（需要 Python 3.10+、Ruby、mihomo；不使用真实订阅，不启用 TUN）：
 
 ```bash
 python3 script/check_ai_dns_runtime.py
@@ -454,8 +495,8 @@ Web 的“编辑配置文件”模式、REST API 的 `values` 对象或 YAML 字
 在 `fake-ip` 模式下建议保留常用例外，但不需要把所有音乐、游戏、视频服务都放进默认列表。
 
 ```yaml
-# 默认 basic：18 条常用内网/本机、校时、STUN 和网络检测例外。
-# compat：恢复此前的 89 条完整历史兼容列表。
+# 默认 basic：18 条常用例外 + private 集合（19 条）。
+# compat：89 条历史例外 + private 集合（90 条）；AI 开关可额外追加一条 AI 集合。
 fake_ip_filter_mode: basic
 
 # 按需追加，自动去除重复项；两种模式都支持。
