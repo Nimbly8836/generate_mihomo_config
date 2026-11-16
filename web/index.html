@@ -173,18 +173,11 @@
     <fieldset id="form-editor" aria-label="配置参数">
       <nav class="section-nav" aria-label="配置区域导航">
         <p class="nav-heading">配置导航</p>
-        <a href="#general">基础设置</a>
         <a href="#subscriptions">节点订阅</a>
+        <a href="#general">Web 面板与客户端设置</a>
         <a id="advanced-link" href="#advanced-settings">高级配置</a>
       </nav>
       <div class="sections">
-      <section id="general"><header class="section-header"><h2>基础设置</h2></header><div class="grid">
-        <label>端口<input name="port" type="number" value="7890" min="1" max="65535" required></label>
-        <label>Web 端口<input name="web_port" type="number" value="9090" min="1" max="65535" required></label>
-        <label>分组模式<select name="group_mode" aria-label="分组模式" aria-describedby="group-mode-hint"><option value="simple">simple</option><option value="detailed">detailed</option></select><span id="group-mode-hint" class="hint">simple：基础分类；detailed：增加具体服务分组。</span></label>
-        <label>Web 密钥<input name="web_secret" placeholder="留空自动生成"></label>
-      </div>
-      </section>
       <section id="subscriptions"><header class="section-header"><h2>节点订阅</h2></header><p id="providers-hint" class="hint">每行：名称 | URL | 前缀；前缀可省略。URL 请填写 Clash 类型的订阅链接。同名订阅自动合并来源，完全重复的条目只保留一份。</p><textarea name="providers" aria-label="节点订阅列表" aria-describedby="providers-hint" placeholder="main | https://example.com/sub.yaml | Main"></textarea>
         <details id="subscription-group-settings">
           <summary>把订阅节点加入分组</summary>
@@ -208,6 +201,16 @@
             <p class="hint">默认持续检测、5 秒超时，所选订阅的健康检查也会同步调整。建议使用可信 HTTPS 探测地址。测速成功不代表所有网站可用；切换需要探测时间，旧连接可能需要重试。</p>
           </fieldset>
         </details>
+      </section>
+      <section id="general">
+        <header class="section-header"><h2>Web 面板与客户端设置</h2></header>
+        <p class="hint">以下设置用于生成后的 Mihomo 客户端及其控制面板，不影响当前生成器网站的端口或访问权限。</p>
+        <div class="grid">
+          <label>代理端口（HTTP / SOCKS5）<input name="port" type="number" value="7890" min="1" max="65535" required aria-describedby="proxy-port-hint"><span id="proxy-port-hint" class="hint">HTTP 与 SOCKS5 共用端口，对应 mixed-port。</span></label>
+          <label>面板连接端口（API）<input name="web_port" type="number" value="9090" min="1" max="65535" required aria-describedby="panel-port-hint"><span id="panel-port-hint" class="hint">对应 external-controller，供 Web 面板连接 Mihomo。</span></label>
+          <label>策略分组模式<select name="group_mode" aria-label="策略分组模式" aria-describedby="group-mode-hint"><option value="simple">simple</option><option value="detailed">detailed</option></select><span id="group-mode-hint" class="hint">simple：基础分类；detailed：增加具体服务分组。</span></label>
+          <label>面板 API 密钥<input name="web_secret" placeholder="留空自动生成" aria-describedby="panel-secret-hint"><span id="panel-secret-hint" class="hint">对应 secret，用于面板连接认证，不是本网站的登录密码。</span></label>
+        </div>
       </section>
       <details id="advanced-settings">
         <summary>高级配置<span class="advanced-description">实验功能、WireGuard、自定义规则和外部规则集（可选）</span></summary>

@@ -221,6 +221,24 @@ test("primary form guidance is concise and describes Clash subscriptions", () =>
   );
 });
 
+test("subscriptions precede the clearly named client and Web panel settings", () => {
+  const nav = html.match(/<nav class="section-nav"[\s\S]*?<\/nav>/)[0];
+  assert.ok(nav.indexOf('href="#subscriptions"') < nav.indexOf('href="#general"'));
+  assert.match(nav, /href="#general">Web 面板与客户端设置<\/a>/);
+  assert.ok(html.indexOf('<section id="subscriptions"') < html.indexOf('<section id="general"'));
+  const settings = html.match(/<section id="general"[\s\S]*?<\/section>/)[0];
+  assert.match(settings, /<h2>Web 面板与客户端设置<\/h2>/);
+  assert.match(settings, /不影响当前生成器网站的端口或访问权限/);
+  for (const label of ['代理端口（HTTP / SOCKS5）', '面板连接端口（API）', '策略分组模式', '面板 API 密钥'])
+    assert.ok(settings.includes(`<label>${label}`), label);
+  for (const hint of ['mixed-port', 'external-controller', '对应 secret', '不是本网站的登录密码'])
+    assert.ok(settings.includes(hint), hint);
+  for (const [field, hint] of [['port', 'proxy-port-hint'], ['web_port', 'panel-port-hint'], ['web_secret', 'panel-secret-hint']]) {
+    assert.match(settings, new RegExp(`name="${field}"[^>]*aria-describedby="${hint}"`));
+    assert.ok(settings.includes(`id="${hint}"`));
+  }
+});
+
 test("IP4P lives only in the collapsed advanced settings", () => {
   const basic = html.match(/<section id="general"[\s\S]*?<\/section>/)[0];
   const advanced = html.slice(
