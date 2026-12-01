@@ -807,7 +807,8 @@ class GenerateMihomoConfigTest < Minitest::Test
       combined = proxy_group(config, 'combined')
       assert_equal 'select', combined.fetch('type')
       assert_equal %w[main main__2 backup], combined.fetch('use')
-      assert_empty combined.fetch('proxies')
+      assert_equal ['combined_auto'], combined.fetch('proxies')
+      assert_equal combined['use'], proxy_group(config, 'combined_auto').fetch('use')
       assert_equal 'REJECT', combined.fetch('empty-fallback')
       assert_includes proxy_group(config, 'final').fetch('proxies'), 'combined'
       assert_equal %w[main main__2 backup], proxy_group(config, 'all_nodes').fetch('use')
@@ -853,18 +854,53 @@ class GenerateMihomoConfigTest < Minitest::Test
             if targets.include?(name)
               assert_equal names, actual.fetch('proxies').select { |choice| names.include?(choice) }
               assert_equal original.fetch('proxies').first, actual.fetch('proxies').first
-              actual = actual.merge('proxies' => actual.fetch('proxies') - names)
+              additions = name == 'final' ? names + names.map { |n| "#{n}_auto" } : names
+              actual = actual.merge('proxies' => actual.fetch('proxies') - additions)
+            end
+            if original['use']
+              expected_sources = original['use'].map { |n| names.include?(n) ? "#{n}__source" : n }
+              original = original.merge('use' => expected_sources)
             end
             assert_equal original, actual, "#{mode}: #{name}"
           end
           names.each do |name|
-            assert_equal({ 'name' => name, 'type' => 'select', 'proxies' => [],
-                           'empty-fallback' => 'REJECT', 'use' => [name] }, proxy_group(config, name))
+            parent = proxy_group(config, name)
+            assert_equal 'select', parent.fetch('type')
+            assert_equal ["#{name}_auto"], parent.fetch('proxies')
+            assert_equal "#{name}_auto", parent.fetch('default-selected')
+            assert_equal ["#{name}__source"], parent.fetch('use')
+            auto = proxy_group(config, "#{name}_auto")
+            assert_equal 'url-test', auto.fetch('type')
+            assert_equal true, auto.fetch('hidden')
+            assert_equal 'REJECT', auto.fetch('empty-fallback')
+            assert_equal parent.fetch('use'), auto.fetch('use')
+            refute auto.key?('proxies')
+            assert_equal baseline['proxy-providers'][name], config['proxy-providers']["#{name}__source"]
             assert_equal targets.sort, directly_referencing_groups(config, name).sort
           end
           assert_mihomo_valid(output_path) if mihomo_available?
         end
       end
+    end
+  end
+
+  def test_group_auto_reserves_user_names_and_preserves_overrides_and_duplicate_sources
+    names = %w[vps_cc vps_cc vps_cc__source vps_bv]
+    values = { 'proxy_providers' => names.map.with_index { |n, i| { 'name' => n, 'url' => "https://example.com/#{i}" } },
+      'group_providers' => { 'vps_cc' => ['vps_cc'], 'vps_cc_auto' => ['vps_cc__source'], 'vps_bv' => ['vps_bv'] },
+      'config_overrides' => { 'proxy-providers' => { 'vps_cc' => { 'interval' => 600 } } },
+      'url_test' => { 'interval' => 120, 'tolerance' => 30 } }
+    with_generated_config(values) do |config, path|
+      cc = proxy_group(config, 'vps_cc')
+      assert_equal ['vps_cc_auto__2'], cc['proxies']
+      auto = proxy_group(config, cc['default-selected'])
+      assert_equal %w[vps_cc__source__2 vps_cc__2], auto['use']
+      assert_equal cc['use'], auto['use']
+      assert_equal 120, auto['interval']
+      assert_equal 30, auto['tolerance']
+      assert_equal ['vps_bv__source'], proxy_group(config, 'vps_bv_auto')['use']
+      assert_equal 600, config['proxy-providers']['vps_cc__source__2']['interval']
+      assert_mihomo_valid(path) if mihomo_available?
     end
   end
 

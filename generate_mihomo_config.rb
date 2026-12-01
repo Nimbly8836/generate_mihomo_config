@@ -293,6 +293,8 @@ class TemplateContext
     # Never inject into other custom groups, regional pools or node aggregators.
     routing_groups = groups.select { |group| routing_names.include?(group['name']) && group['type'] == 'select' }
     reserved = %w[DIRECT REJECT REJECT-DROP PASS COMPATIBLE GLOBAL] + config.fetch('proxies', []).map { |node| node.fetch('name') }
+    occupied = (reserved + groups.map { |g| g['name'] } + provider_names + selections.keys).to_h { |n| [n, true] }
+    @subscription_selectors = []
     selections.each do |name, subscriptions|
       unless name.is_a?(String) && !name.strip.empty? && !name.match?(/[\r\n\0]/) && !reserved.include?(name)
         warn 'group_providers contains an invalid or reserved group name'
@@ -306,10 +308,17 @@ class TemplateContext
       sources = names.flat_map { |source| @provider_aliases.fetch(source) }.uniq
       group = groups.find { |entry| entry['name'] == name }
       unless group
-        group = { 'name' => name, 'type' => 'select', 'proxies' => [], 'empty-fallback' => 'REJECT' }
+        auto = available_name("#{name}_auto", occupied)
+        occupied[auto] = true
+        @subscription_selectors << name
+        groups << url_test.slice('url', 'interval', 'tolerance', 'lazy').merge(
+          'name' => auto, 'type' => 'url-test', 'hidden' => true, 'use' => sources, 'empty-fallback' => 'REJECT'
+        )
+        group = { 'name' => name, 'type' => 'select', 'proxies' => [auto], 'default-selected' => auto, 'empty-fallback' => 'REJECT' }
         groups << group
         routing_groups.each do |target|
-          target['proxies'] = (Array(target['proxies']) + [name]).uniq
+          additions = target['name'] == 'final' ? [name, auto] : [name]
+          target['proxies'] = (Array(target['proxies']) + additions).uniq
         end
       end
       group['use'] = (Array(group['use']) + sources).uniq
@@ -331,16 +340,35 @@ class TemplateContext
   # A logical subscription can have multiple physical providers. Expand explicit
   # use references after final overrides too; leave unrelated names untouched.
   def expand_provider_uses(output)
-    return output unless @provider_aliases.values.any? { |names| names.length > 1 }
+    collisions = Array(@subscription_selectors) & provider_names
+    return output if collisions.empty? && @provider_aliases.values.none? { |names| names.length > 1 }
 
     config = Psych.safe_load(output, permitted_classes: [], aliases: true)
     return output unless config.is_a?(Hash) && config['proxy-groups'].is_a?(Array)
 
-    changed = false
+    # A selector with explicit proxies creates a Mihomo compatible-provider under
+    # its own name. Move only colliding real providers, after user overrides, so
+    # values can keep using vps_cc: [vps_cc], including its original cache path.
+    providers = config['proxy-providers']
+    renames = {}
+    if providers.is_a?(Hash) && !collisions.empty?
+      occupied = (providers.keys + config['proxy-groups'].filter_map { |g| g['name'] if g.is_a?(Hash) }).to_h { |n| [n, true] }
+      config['proxy-groups'].each do |g|
+        next unless g.is_a?(Hash) && Array(g['proxies']).any?
+        name = g['name']
+        next unless collisions.include?(name) && providers.key?(name)
+
+        replacement = available_name("#{name}__source", occupied)
+        occupied[replacement] = true
+        renames[name] = replacement
+      end
+      config['proxy-providers'] = providers.transform_keys { |key| renames.fetch(key, key) }
+    end
+    changed = !renames.empty?
     config['proxy-groups'].each do |group|
       next unless group.is_a?(Hash) && group['use'].is_a?(Array)
 
-      expanded = group['use'].flat_map { |name| @provider_aliases.fetch(name, [name]) }.uniq
+      expanded = group['use'].flat_map { |name| @provider_aliases.fetch(name, [name]) }.map { |name| renames.fetch(name, name) }.uniq
       next if expanded == group['use']
 
       group['use'] = expanded
@@ -453,6 +481,14 @@ class TemplateContext
   end
 
   private
+
+  def available_name(base, occupied)
+    return base unless occupied.key?(base)
+
+    suffix = 2
+    suffix += 1 while occupied.key?("#{base}__#{suffix}")
+    "#{base}__#{suffix}"
+  end
 
   def merge_proxy_providers!
     names = proxy_providers.map { |provider| provider.fetch('name') }

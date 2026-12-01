@@ -58,7 +58,7 @@ proxy_providers:
 group_providers: {}
 # group_providers:
 #   my_proxy: [main]
-#   combined: [main, backup]  # 新建 select 组，并加入 final
+#   combined: [main, backup]  # 新组默认选 combined_auto，也可手动选这两个订阅中的节点
 
 # 手写节点默认只进入 my_proxy，不加入地区组；可通过 failover.backup_nodes 显式用于保底
 local_proxies:
