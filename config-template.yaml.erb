@@ -582,15 +582,14 @@ proxy-groups:
 <% end -%>
 <% end -%>
 
-  # 最终兜底独立选择出口；列出全部其他组（含隐藏 auto / WG），排除循环引用。
+  # 最终兜底选父组；自动测速选项留在各自父组内，排除循环引用。
   - name: final
     type: select
     proxies:
       - proxy
       - DIRECT
 <% final_service_groups = group_mode == 'detailed' ? detailed_groups.keys : TemplateContext::ALWAYS_SERVICE_GROUP_NAMES -%>
-<% final_regions = region_groups.flat_map { |region| [region, "#{region}_auto"] } -%>
-<% (%w[default all_nodes all_nodes_auto my_proxy domestic ad_block] + simple_groups + final_service_groups + final_regions + wireguard.groups.map { |group| group.fetch('name') }).uniq.each do |name| -%>
+<% (%w[default all_nodes my_proxy domestic ad_block] + simple_groups + final_service_groups + region_groups + wireguard.groups.map { |group| group.fetch('name') }).uniq.each do |name| -%>
       - <%= yaml_scalar(name) %>
 <% end -%>
 <% local_proxy_group_names_for('final').each do |name| -%>

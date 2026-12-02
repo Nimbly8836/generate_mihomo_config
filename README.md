@@ -670,7 +670,7 @@ github → dev → proxy → ...
 
 未匹配规则的流量仍由 `MATCH,final` 处理。`final` 默认选择 `proxy`，但可以独立改选 `DIRECT`、地区组、`all_nodes`、`my_proxy`、`default`、简单分类组或 `apple`；detailed 模式还可选择 `openai`、`netflix` 等已生成的详细服务组，不再仅有 `proxy` / `DIRECT` 两个选项。
 
-`final` 包含当前生成的所有其他分组，包括隐藏的 `*_auto`、`ad_block`、WG 组及新建的订阅分组。只排除 `final` 自身以及直接或间接引用它的自定义组，以免形成循环。选择 WG 组不会扩大其 `allowed-ips`，选择 `ad_block` 可能拒绝流量；这些选项不会默认启用。其他组原有的默认出口不变，`china` 仍优先直连且仅保留一个 `DIRECT`。
+`final` 可选择地区组、`ad_block`、WG 组及新建的订阅分组等出口，不再单列地区、`all_nodes` 和订阅分组的自动测速子组。需要自动选择时，请进入对应父组选择其 `*_auto`。这些子组在配置中保留 `hidden: true`，面板是否隐藏独立卡片取决于客户端。`final` 排除自身以及直接或间接引用它的自定义组，以免形成循环。选择 WG 组不会扩大其 `allowed-ips`，选择 `ad_block` 可能拒绝流量；这些选项不会默认启用。其他组原有的默认出口不变，`china` 仍优先直连且仅保留一个 `DIRECT`。
 
 ### Apple 独立分组
 

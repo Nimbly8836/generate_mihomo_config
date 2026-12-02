@@ -317,8 +317,7 @@ class TemplateContext
         group = { 'name' => name, 'type' => 'select', 'proxies' => [auto], 'default-selected' => auto, 'empty-fallback' => 'REJECT' }
         groups << group
         routing_groups.each do |target|
-          additions = target['name'] == 'final' ? [name, auto] : [name]
-          target['proxies'] = (Array(target['proxies']) + additions).uniq
+          target['proxies'] = (Array(target['proxies']) + [name]).uniq
         end
       end
       group['use'] = (Array(group['use']) + sources).uniq

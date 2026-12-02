@@ -854,8 +854,7 @@ class GenerateMihomoConfigTest < Minitest::Test
             if targets.include?(name)
               assert_equal names, actual.fetch('proxies').select { |choice| names.include?(choice) }
               assert_equal original.fetch('proxies').first, actual.fetch('proxies').first
-              additions = name == 'final' ? names + names.map { |n| "#{n}_auto" } : names
-              actual = actual.merge('proxies' => actual.fetch('proxies') - additions)
+              actual = actual.merge('proxies' => actual.fetch('proxies') - names)
             end
             if original['use']
               expected_sources = original['use'].map { |n| names.include?(n) ? "#{n}__source" : n }
@@ -870,6 +869,7 @@ class GenerateMihomoConfigTest < Minitest::Test
             assert_equal "#{name}_auto", parent.fetch('default-selected')
             assert_equal ["#{name}__source"], parent.fetch('use')
             auto = proxy_group(config, "#{name}_auto")
+            assert_equal [name], directly_referencing_groups(config, auto.fetch('name'))
             assert_equal 'url-test', auto.fetch('type')
             assert_equal true, auto.fetch('hidden')
             assert_equal 'REJECT', auto.fetch('empty-fallback')
@@ -976,7 +976,11 @@ class GenerateMihomoConfigTest < Minitest::Test
         end
         assert_equal choices.uniq, choices
         refute_includes choices, 'final'
-        assert_equal (groups.keys - ['final']).sort, (choices - ['DIRECT']).sort
+        internal = (REGION_GROUP_NAMES + ['all_nodes']).map { |name| "#{name}_auto" }
+        assert_equal (groups.keys - ['final'] - internal).sort, (choices - ['DIRECT']).sort
+        REGION_GROUP_NAMES.each do |name|
+          assert_equal [name], directly_referencing_groups(config, "#{name}_auto")
+        end
         assert_equal 'all_nodes', groups.fetch('proxy').fetch('proxies').first
         refute_includes groups.fetch('proxy').fetch('proxies'), 'ai'
         assert_equal 'MATCH,final', config.fetch('rules').last
@@ -1080,7 +1084,7 @@ class GenerateMihomoConfigTest < Minitest::Test
           assert_equal true, auto.fetch('hidden')
           refute auto.key?('proxies')
           %w[direct reject reject-drop pass compatible].each { |type| assert_includes auto.fetch('exclude-type').split('|'), type }
-          assert_includes proxy_group(config, 'final').fetch('proxies'), 'all_nodes_auto'
+          assert_equal ['all_nodes'], directly_referencing_groups(config, 'all_nodes_auto')
         end
       end
       with_generated_config(empty_provider_values([]).merge('group_mode' => mode)) do |config, _path|
