@@ -60,9 +60,15 @@ geox-url:
 sniffer:
   # 是否启用域名嗅探
   enable: true
+  # 对 redir-host 与纯 IP 流量（含 fake-ip-filter 放行的真实 IP 与 QUIC）强制嗅探域名
+  force-dns-mapping: true
+  parse-pure-ip: true
   sniff:
     TLS:
       # 对 TLS 流量做嗅探的端口
+      ports: [443, 8443]
+    QUIC:
+      # 对 HTTP/3 (QUIC) 流量做嗅探的端口，避免 Gemini/Google 等 QUIC 连接绕过域名规则
       ports: [443, 8443]
     HTTP:
       # 对 HTTP 流量做嗅探的端口
@@ -151,6 +157,9 @@ dns:
     "rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain":
       - "https://1.1.1.1/dns-query#ai&disable-ipv6=true&disable-qtype-65=true"
       - "https://dns.google/dns-query#ai&disable-ipv6=true&disable-qtype-65=true"
+    <%= yaml_scalar(TemplateContext::GEMINI_EXTRA_DNS_MATCHERS.join(',')) %>:
+      - "https://1.1.1.1/dns-query#ai&disable-ipv6=true&disable-qtype-65=true"
+      - "https://dns.google/dns-query#ai&disable-ipv6=true&disable-qtype-65=true"
 <% end -%>
 <% if dns_split_cn_foreign -%>
     "rule-set:cn":
@@ -166,6 +175,9 @@ dns:
 <% if ai_ipv4_only -%>
     # AI 使用真实 IPv4 解析，防止 IPv6 fake-IP 绕过 nameserver-policy 的 AAAA 过滤。
     - "rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain"
+<% TemplateContext::GEMINI_EXTRA_DNS_MATCHERS.each do |matcher| -%>
+    - <%= yaml_scalar(matcher) %>
+<% end -%>
 <% end -%>
 <% if fake_ip_filter_mode == 'compat' -%>
     - "*.lan"
@@ -419,13 +431,13 @@ proxy-providers:
 # ========================
 
 rule-providers:
-  # MetaCubeX MRS 规则集；全部默认直连下载，避免依赖尚未可用的代理组。
+  # MetaCubeX MRS 规则集；使用 jsDelivr 镜像直连下载，避免依赖尚未可用的代理组。
 <% TemplateContext::BUILTIN_DOMAIN_RULE_SOURCES.each do |name, source| -%>
   <%= name %>:
     type: http
     behavior: domain
     format: mrs
-    url: <%= yaml_scalar("https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/#{source}.mrs") %>
+    url: <%= yaml_scalar("https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/#{source}.mrs") %>
     path: <%= yaml_scalar("./rule_providers/#{name}.mrs") %>
     interval: 86400
     proxy: DIRECT
@@ -435,7 +447,7 @@ rule-providers:
     type: http
     behavior: ipcidr
     format: mrs
-    url: <%= yaml_scalar("https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/#{source}.mrs") %>
+    url: <%= yaml_scalar("https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/#{source}.mrs") %>
     path: <%= yaml_scalar("./rule_providers/#{name}.mrs") %>
     interval: 86400
     proxy: DIRECT
@@ -445,7 +457,7 @@ rule-providers:
     type: http
     behavior: domain
     format: mrs
-    url: https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblockmihomo.mrs
+    url: https://testingcf.jsdelivr.net/gh/217heidai/adblockfilters@main/rules/adblockmihomo.mrs
     path: ./rule_providers/adblock_mihomo.mrs
     interval: 28800
     proxy: DIRECT
@@ -769,11 +781,50 @@ rules:
   - DOMAIN-SUFFIX,production-openaicom-storage.azureedge.net,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,anthropic.com,<%= route.call('ai', 'claude') %>
   - DOMAIN-SUFFIX,claude.ai,<%= route.call('ai', 'claude') %>
+  - DOMAIN-SUFFIX,claude.com,<%= route.call('ai', 'claude') %>
+  - DOMAIN-SUFFIX,clau.de,<%= route.call('ai', 'claude') %>
   - DOMAIN-SUFFIX,claudeusercontent.com,<%= route.call('ai', 'claude') %>
+  # Gemini：补齐上游 google-gemini 漏掉的接口/风控/Vertex AI 域名及核心兜底域名。
+<% TemplateContext::GEMINI_EXTRA_EXACT_DOMAINS.each do |domain| -%>
+  - DOMAIN,<%= domain %>,<%= route.call('ai', 'gemini') %>
+<% end -%>
+<% TemplateContext::GEMINI_EXTRA_SUFFIX_DOMAINS.each do |domain| -%>
+<% next if domain == 'aiplatform.googleapis.com' -%>
+  - DOMAIN-SUFFIX,<%= domain %>,<%= route.call('ai', 'gemini') %>
+<% end -%>
+  - DOMAIN-KEYWORD,aiplatform.googleapis.com,<%= route.call('ai', 'gemini') %>
   - DOMAIN-SUFFIX,gemini.google.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,gemini.google,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,gemini.gstatic.com,<%= route.call('ai', 'gemini') %>
   - DOMAIN-SUFFIX,generativelanguage.googleapis.com,<%= route.call('ai', 'gemini') %>
   - DOMAIN-SUFFIX,ai.google.dev,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,aistudio.google.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,makersuite.google.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,bard.google.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,deepmind.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,deepmind.google,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,generativeai.google,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,notebooklm.google,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,notebooklm.google.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,labs.google,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,labs.google.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,proactivebackend-pa.googleapis.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,robinfrontend-pa.googleapis.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,geller-pa.googleapis.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,aisandbox-pa.googleapis.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,aida.googleapis.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,aicode.googleapis.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN,alkalimakersuite-pa.clients6.google.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN,alkalicore-pa.clients6.google.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN,geminiweb-pa.clients6.google.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN,cloudcode-pa.googleapis.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN,cloudaicompanion.googleapis.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN,antigravity-pa.googleapis.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN,antigravity.googleapis.com,<%= route.call('ai', 'gemini') %>
+  - DOMAIN-SUFFIX,antigravity.google,<%= route.call('ai', 'gemini') %>
   - DOMAIN-SUFFIX,copilot.microsoft.com,<%= route.call('ai', 'copilot') %>
+  - DOMAIN-SUFFIX,copilot.com,<%= route.call('ai', 'copilot') %>
+  - DOMAIN-SUFFIX,copilot.cloud.microsoft,<%= route.call('ai', 'copilot') %>
   - DOMAIN-SUFFIX,githubcopilot.com,<%= route.call('ai', 'copilot') %>
 
   - RULE-SET,ai_domain,ai

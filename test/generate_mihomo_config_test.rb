@@ -1124,7 +1124,7 @@ class GenerateMihomoConfigTest < Minitest::Test
     with_generated_config(empty_provider_values([])) do |config, _output_path|
       providers = config.fetch('rule-providers')
       rules = config.fetch('rules')
-      assert_equal 'https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblockmihomo.mrs',
+      assert_equal 'https://testingcf.jsdelivr.net/gh/217heidai/adblockfilters@main/rules/adblockmihomo.mrs',
                    providers.fetch('adblock_mihomo').fetch('url')
       assert_includes rules, 'RULE-SET,adblock_mihomo,ad_block'
       %w[openai claude gemini copilot ai games youtube github apple onedrive].each do |service|
@@ -1132,10 +1132,12 @@ class GenerateMihomoConfigTest < Minitest::Test
         assert_equal 'domain', provider.fetch('behavior'), service
         assert_equal 'mrs', provider.fetch('format'), service
         assert_equal 'DIRECT', provider.fetch('proxy'), service
+        assert provider.fetch('url').start_with?('https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/'), service
       end
       { 'google' => 'cloud', 'netflix' => 'media', 'telegram' => 'chat', 'twitter' => 'chat' }.each do |service, policy|
         provider = providers.fetch("#{service}_ip")
         assert_equal 'ipcidr', provider.fetch('behavior'), service
+        assert provider.fetch('url').start_with?('https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/'), service
         assert_includes rules, "RULE-SET,#{service}_ip,#{policy},no-resolve"
       end
       assert_includes rules, 'RULE-SET,private_ip,DIRECT,no-resolve'
@@ -1262,8 +1264,61 @@ class GenerateMihomoConfigTest < Minitest::Test
     end
   end
 
+  def test_sniffer_enables_quic_and_pure_ip_sniffing_and_ai_rules_cover_gemini_gaps
+    %w[simple detailed].each do |mode|
+      with_generated_config(empty_provider_values([]).merge('group_mode' => mode)) do |config, output_path|
+        sniffer = config.fetch('sniffer')
+        assert_equal true, sniffer.fetch('enable')
+        assert_equal true, sniffer.fetch('force-dns-mapping')
+        assert_equal true, sniffer.fetch('parse-pure-ip')
+        assert_equal [443, 8443], sniffer.fetch('sniff').fetch('QUIC').fetch('ports')
+        assert_equal [443, 8443], sniffer.fetch('sniff').fetch('TLS').fetch('ports')
+
+        rules = config.fetch('rules')
+        gemini_policy = mode == 'simple' ? 'ai' : 'gemini'
+        claude_policy = mode == 'simple' ? 'ai' : 'claude'
+        copilot_policy = mode == 'simple' ? 'ai' : 'copilot'
+        google_domain_idx = rules.index("RULE-SET,google_domain,#{mode == 'simple' ? 'cloud' : 'google'}")
+
+        [
+          "DOMAIN,waa-pa.clients6.google.com,#{gemini_policy}",
+          "DOMAIN,ogads-pa.clients6.google.com,#{gemini_policy}",
+          "DOMAIN-SUFFIX,ogs.google.com,#{gemini_policy}",
+          "DOMAIN-SUFFIX,optimizationguide-pa.googleapis.com,#{gemini_policy}",
+          "DOMAIN-SUFFIX,developerprofiles-pa.googleapis.com,#{gemini_policy}",
+          "DOMAIN-KEYWORD,aiplatform.googleapis.com,#{gemini_policy}",
+          "DOMAIN-SUFFIX,colab.google,#{gemini_policy}",
+          "DOMAIN-SUFFIX,colab.research.google.com,#{gemini_policy}",
+          "DOMAIN-SUFFIX,aistudio.google.com,#{gemini_policy}",
+          "DOMAIN-SUFFIX,proactivebackend-pa.googleapis.com,#{gemini_policy}",
+          "DOMAIN-SUFFIX,claude.com,#{claude_policy}",
+          "DOMAIN-SUFFIX,clau.de,#{claude_policy}",
+          "DOMAIN-SUFFIX,copilot.com,#{copilot_policy}",
+          "DOMAIN-SUFFIX,copilot.cloud.microsoft,#{copilot_policy}"
+        ].each do |rule|
+          idx = rules.index(rule)
+          refute_nil idx, "missing #{rule}"
+          assert_operator idx, :<, google_domain_idx, "#{rule} must precede google_domain"
+          assert_operator idx, :<, rules.index('RULE-SET,ai_domain,ai'), "#{rule} must precede ai_domain"
+        end
+        assert_mihomo_valid(output_path) if mihomo_available?
+      end
+    end
+  end
+
   def test_ai_ipv4_dns_is_opt_in_and_does_not_disable_global_ipv6
     key = 'rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain'
+    extra_matchers = %w[
+      waa-pa.clients6.google.com
+      ogads-pa.clients6.google.com
+      +.ogs.google.com
+      +.optimizationguide-pa.googleapis.com
+      +.developerprofiles-pa.googleapis.com
+      +.aiplatform.googleapis.com
+      +.colab.google
+      +.colab.research.google.com
+    ]
+    extra_key = extra_matchers.join(',')
     [false, true].each do |split|
       %w[basic compat].each do |filter_mode|
         values = empty_provider_values([]).merge('web_secret' => 'test-only', 'dns_split_cn_foreign' => split,
@@ -1272,7 +1327,9 @@ class GenerateMihomoConfigTest < Minitest::Test
         with_generated_config(values) do |config, _path|
           baseline = config
           refute config.fetch('dns').fetch('nameserver-policy', {}).key?(key)
+          refute config.fetch('dns').fetch('nameserver-policy', {}).key?(extra_key)
           refute_includes config.fetch('dns').fetch('fake-ip-filter'), key
+          extra_matchers.each { |matcher| refute_includes config.fetch('dns').fetch('fake-ip-filter'), matcher }
         end
         with_generated_config(values.merge('ai_ipv4_only' => false)) { |config, _path| assert_equal baseline, config }
         with_generated_config(values.merge('ai_ipv4_only' => true)) do |config, path|
@@ -1283,9 +1340,12 @@ class GenerateMihomoConfigTest < Minitest::Test
           assert_equal baseline.fetch('dns').fetch('nameserver'), dns.fetch('nameserver')
           assert_equal true, dns.fetch('direct-nameserver-follow-policy')
           assert_includes dns.fetch('fake-ip-filter'), key
-          assert_equal baseline.fetch('dns').fetch('fake-ip-filter'), dns.fetch('fake-ip-filter') - [key]
-          dns.fetch('nameserver-policy').fetch(key).each do |url|
-            assert_includes url, '#ai&disable-ipv6=true&disable-qtype-65=true'
+          extra_matchers.each { |matcher| assert_includes dns.fetch('fake-ip-filter'), matcher }
+          assert_equal baseline.fetch('dns').fetch('fake-ip-filter'), dns.fetch('fake-ip-filter') - [key, *extra_matchers]
+          [key, extra_key].each do |policy_key|
+            dns.fetch('nameserver-policy').fetch(policy_key).each do |url|
+              assert_includes url, '#ai&disable-ipv6=true&disable-qtype-65=true'
+            end
           end
           key.delete_prefix('rule-set:').split(',').each do |name|
             assert_equal 'domain', config.fetch('rule-providers').fetch(name).fetch('behavior')

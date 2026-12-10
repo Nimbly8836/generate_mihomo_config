@@ -99,7 +99,7 @@ config_overrides:
     ipv6: true
 ```
 
-此选项复用 `openai_domain / claude_domain / gemini_domain / copilot_domain / ai_domain` 五个域名规则集：
+此选项复用 `openai_domain / claude_domain / gemini_domain / copilot_domain / ai_domain` 五个域名规则集，以及模板额外补充的 Gemini 接口域名（如 `waa-pa.clients6.google.com`、`aiplatform.googleapis.com` 等）：
 
 - 用 `nameserver-policy` 为匹配域名指定带 `disable-ipv6=true` 的 DoH，过滤 AAAA；同时设置 `disable-qtype-65=true`，过滤可能包含 `ipv6hint` 的 HTTPS DNS 记录（不是禁用 HTTPS 网站）。使用 Cloudflare / Google DoH，经 `#ai` 查询；不会被国内 DNS 策略或旧版 fallback 抢先。即使关闭普通 DNS 分流，该 AI 专用策略仍经 ai 出站。
 - 将同一组 AI 域名加入 blacklist 型 `fake-ip-filter`，使它们走真实 IPv4 解析。仅添加 nameserver-policy 不够：IPv6 fake-IP 合成可能绕过上游 AAAA 过滤。
@@ -729,12 +729,12 @@ others
 | 广告聚合 | `adblock_mihomo` | 217heidai 同系列 MRS 版，与 `ads` 一起进入 `ad_block` |
 
 MetaCubeX 的域名集使用 `meta/geo/geosite/*.mrs`，IP 集使用 `meta/geo/geoip/*.mrs`，每 24 小时刷新；
-`adblock_mihomo` 使用 `main/rules/adblockmihomo.mrs`，每 8 小时刷新。
+`adblock_mihomo` 使用 `main/rules/adblockmihomo.mrs`，每 8 小时刷新；两者均通过 `testingcf.jsdelivr.net` 镜像直连拉取（与 `geox-url` 一致）。
 目录及保留名称由生成器的同一份规则目录定义，避免与 `custom_rule_providers` 重名后静默覆盖。
 
 从 GEOSITE 改为独立 MRS 的部分仍来自同一上游，不能只凭 provider 数量声称覆盖增加。
 实际补充包括：恢复 217heidai 广告源、恢复 Google/Netflix/Twitter 的 IP 分流、补充私有 IP，
-以及 Claude/Gemini/Copilot 的完整上游集合与 AI 综合集合。旧 OpenAI CDN/存储域名的显式补充也保留。
+以及 Claude/Gemini/Copilot 的完整上游集合与 AI 综合集合；同时在模板内保留了 OpenAI CDN/存储域名、Claude/Copilot 核心域名及 Gemini 补充域名（含上游暂未收录的 `waa-pa.clients6.google.com`、`ogads-pa.clients6.google.com`、`ogs.google.com`、`optimizationguide-pa.googleapis.com`、`developerprofiles-pa.googleapis.com`、`aiplatform.googleapis.com`、`colab` 等），并在 `sniffer` 中启用 `QUIC` 与 `parse-pure-ip` 嗅探，避免 HTTP/3 流量落入 `google_ip`。
 IP 规则使用 `no-resolve`，可匹配已有目标 IP，但不会为了匹配主动解析一个仅有域名的请求。
 
 规则顺序为：

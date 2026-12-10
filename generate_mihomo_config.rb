@@ -186,6 +186,23 @@ class TemplateContext
   }.freeze
   BUILTIN_RULE_PROVIDER_NAMES = (BUILTIN_DOMAIN_RULE_SOURCES.keys + BUILTIN_IP_RULE_SOURCES.keys +
                                  ['adblock_mihomo']).freeze
+  # Supplemental Gemini / Google AI domains not yet covered by MetaCubeX google-gemini.mrs.
+  GEMINI_EXTRA_EXACT_DOMAINS = %w[
+    waa-pa.clients6.google.com
+    ogads-pa.clients6.google.com
+  ].freeze
+  GEMINI_EXTRA_SUFFIX_DOMAINS = %w[
+    ogs.google.com
+    optimizationguide-pa.googleapis.com
+    developerprofiles-pa.googleapis.com
+    aiplatform.googleapis.com
+    colab.google
+    colab.research.google.com
+  ].freeze
+  GEMINI_EXTRA_DNS_MATCHERS = (
+    GEMINI_EXTRA_EXACT_DOMAINS +
+    GEMINI_EXTRA_SUFFIX_DOMAINS.map { |domain| "+.#{domain}" }
+  ).freeze
   DEFAULT_URL_TEST = {
     'url' => 'https://www.gstatic.com/generate_204',
     'interval' => 300,
