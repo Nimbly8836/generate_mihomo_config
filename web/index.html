@@ -74,7 +74,7 @@
     :where(input, textarea, select):not(:where(.monaco-editor *)):user-invalid { border-color: var(--destructive); }
     :where(textarea):not(:where(.monaco-editor *)) { display: block; min-height: 110px; resize: vertical; font: 12px/1.75 ui-monospace, SFMono-Regular, Consolas, monospace; }
     #file-values { display: none; min-height: 520px; tab-size: 2; }
-    #monaco-editor { height: 520px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); overflow: hidden; }
+    #monaco-editor { height: clamp(480px, 64dvh, 760px); border: 1px solid var(--border); border-radius: 6px; background: var(--input); overflow: hidden; overscroll-behavior: contain; }
     .checkbox { flex-direction: row; align-items: center; gap: 10px; margin: 0; }
     .checkbox input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--primary); }
     #ip4p-hint { margin: 8px 0 0 26px; font-size: 12px; }
@@ -122,10 +122,14 @@
     .monaco-scrollable-element > .scrollbar.horizontal:hover > .slider, .monaco-scrollable-element > .scrollbar.horizontal > .slider.active { top: 1px !important; height: 6px !important; }
     .editor-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
     .editor-toolbar button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
-    .editor-toolbar .spacer { flex: 1; }
-    #yaml-problem-count { font-size: 12px; color: var(--muted-foreground); }
+    .editor-toolbar button[aria-pressed="true"] { background: var(--accent); border-color: var(--ring); }
+    .editor-toolbar .spacer { flex: 1; min-width: 8px; }
+    #yaml-problem-count { font-size: 12px; color: var(--muted-foreground); background: transparent; border: 0; min-height: 28px; padding: 2px 6px; cursor: pointer; }
+    #yaml-problem-count:hover:not(:disabled) { background: var(--muted); }
     #yaml-problem-count.has-error { color: var(--destructive); }
-    #yaml-problems { list-style: none; margin: 8px 0 0; padding: 0; max-height: 150px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .editor-statusbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 4px 2px; font-size: 12px; color: var(--muted-foreground); }
+    #yaml-copy-status { color: var(--foreground); }
+    #yaml-problems { list-style: none; margin: 8px 0 0; padding: 0; max-height: 190px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
     #yaml-problems li { display: flex; gap: 10px; padding: 5px 10px; cursor: pointer; border-top: 1px solid var(--border); }
     #yaml-problems li:first-child { border-top: 0; }
     #yaml-problems li:hover, #yaml-problems li:focus-visible { background: var(--muted); outline: none; }
@@ -133,6 +137,11 @@
     #yaml-problems .error .badge { color: var(--destructive); }
     #yaml-problems .warning .badge { color: #d97706; }
     #yaml-problems .where { flex-shrink: 0; color: var(--muted-foreground); }
+    #file-editor.editor-expanded { position: fixed; inset: 0; z-index: 1000; padding: 16px; background: var(--background); display: flex; flex-direction: column; }
+    #file-editor.editor-expanded > section { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 18px; }
+    #file-editor.editor-expanded .editor-header { margin-bottom: 10px; }
+    #file-editor.editor-expanded #monaco-editor { flex: 1; min-height: 240px; height: auto; }
+    #file-editor.editor-expanded #yaml-problems { max-height: 160px; flex-shrink: 0; }
     .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
     #copy-message { margin-bottom: 0; }
     @media (max-width: 760px) {
@@ -268,7 +277,7 @@
       </details>
       </div>
     </fieldset>
-    <div id="file-editor" hidden><section><header class="section-header editor-header"><div><h2>values.yaml</h2><p class="hint">不会自动保存；手动发布或更新订阅时才保存源配置。编辑器支持 YAML 语法检查、Mihomo key 检查、补全、悬停说明和格式化。刷新页面会丢失未发布的修改。</p></div><button id="open-reference" type="button">参考配置</button></header><div class="editor-toolbar" role="toolbar" aria-label="编辑器操作"><button type="button" id="fold-all" title="折叠全部（Cmd/Ctrl+K Cmd/Ctrl+0）">全部收起</button><button type="button" id="unfold-all" title="展开全部（Cmd/Ctrl+K Cmd/Ctrl+J）">全部展开</button><button type="button" id="fold-top" title="只显示顶层配置项">只看顶层</button><button type="button" id="format-yaml" title="格式化（Shift+Alt+F）">格式化</button><span class="spacer"></span><span id="yaml-problem-count" role="status" aria-live="polite"></span></div><div id="monaco-editor" aria-label="完整 values.yaml 配置编辑器"></div><ul id="yaml-problems" aria-label="YAML 问题列表" hidden></ul><textarea id="file-values" aria-label="完整 values.yaml 配置" spellcheck="false"></textarea><p class="hint">悬停 key 查看说明；Ctrl+Space：补全提示；行号旁箭头：折叠单个区块；Tab / Shift+Tab：调整缩进；Esc：返回生成按钮。点击下方问题可跳转到对应行。</p></section></div>
+    <div id="file-editor" hidden><section><header class="section-header editor-header"><div><h2>values.yaml</h2><p class="hint">不会自动保存；手动发布或更新订阅时才保存源配置。实时校验 YAML 语法、values.yaml 配置项拼写与引用、Mihomo（config_overrides）配置项和路由规则格式。刷新页面会丢失未发布的修改。</p></div><button id="open-reference" type="button">参考配置</button></header><div class="editor-toolbar" role="toolbar" aria-label="编辑器操作"><button type="button" id="find-yaml" title="查找与替换（Cmd/Ctrl+F）">查找</button><button type="button" id="copy-selection-yaml" title="复制已选中的内容；未选中时直接复制当前行">复制选中/当前行</button><button type="button" id="copy-all-yaml" title="一键复制全部 YAML 配置">复制全部</button><button type="button" id="toggle-wrap" aria-pressed="true" title="自动换行，避免触摸板拖动选区时横向失控滚动">自动换行</button><button type="button" id="fold-all" title="折叠全部（Cmd/Ctrl+K Cmd/Ctrl+0）">全部收起</button><button type="button" id="unfold-all" title="展开全部（Cmd/Ctrl+K Cmd/Ctrl+J）">全部展开</button><button type="button" id="fold-top" title="只显示顶层配置项">只看顶层</button><button type="button" id="format-yaml" title="格式化（Shift+Alt+F）">格式化</button><button type="button" id="toggle-expand" aria-pressed="false" title="全屏放大编辑，按 Esc 退出">放大编辑</button><span class="spacer"></span><button type="button" id="yaml-problem-count" role="status" aria-live="polite" title="点击跳转到下一条问题"></button></div><div id="monaco-editor" aria-label="完整 values.yaml 配置编辑器"></div><div class="editor-statusbar"><span id="yaml-cursor-status">第 1 行，第 1 列</span><span id="yaml-copy-status" role="status" aria-live="polite"></span></div><ul id="yaml-problems" aria-label="YAML 问题列表" hidden></ul><textarea id="file-values" aria-label="完整 values.yaml 配置" spellcheck="false"></textarea><p class="hint">已针对触摸板优化选区（默认自动换行、禁用误拖拽、点行号不整行抢选）；未选中时按 Cmd/Ctrl+C 或点「复制选中/当前行」可直接复制整行。悬停 key 查看说明，Ctrl+Space 补全，点击下方问题可跳转定位。</p></section></div>
     <div class="form-actions"><p class="hint">生成后下载配置，再导入 Mihomo 使用。</p><div class="action-buttons"><button id="my-subscriptions" type="button">我的配置订阅</button><button id="generate" type="submit">生成配置</button></div><pre id="status" role="alert" hidden></pre></div>
   </form>
   <footer class="page-footer">仅生成配置 · 实际代理连接由 Mihomo 核心处理</footer>
@@ -410,9 +419,44 @@
     themeToggle.onclick = () => setTheme(document.documentElement.classList.contains('light') ? 'dark' : 'light');
     setTheme(localStorage.getItem('mihomo-theme') || 'dark');
     fileValues.value = 'proxy_providers: []\nlocal_proxies: []\nwireguard: []\ncustom_rule_providers: []\nlocal_rules: []\nproxy_rules: []\ndirect_rules: []\ngroup_rules: {}\n';
+    let editorExpanded = false;
+    const toggleWrapButton = document.querySelector('#toggle-wrap'), toggleExpandButton = document.querySelector('#toggle-expand');
+    const yamlCursorStatus = document.querySelector('#yaml-cursor-status'), yamlCopyStatus = document.querySelector('#yaml-copy-status');
+    function setEditorExpanded(next) {
+      editorExpanded = Boolean(next);
+      fileEditor.classList.toggle('editor-expanded', editorExpanded);
+      toggleExpandButton.textContent = editorExpanded ? '退出放大' : '放大编辑';
+      toggleExpandButton.setAttribute('aria-pressed', String(editorExpanded));
+      yamlEditor?.layout?.();
+    }
+    function renderYamlCursor(info) {
+      if (!info) return;
+      let text = `第 ${info.line} 行，第 ${info.column} 列`;
+      if (info.selectedChars > 0) {
+        text += info.selectedLines > 1 ? ` · 已选中 ${info.selectedLines} 行 (${info.selectedChars} 字符)` : ` · 已选中 ${info.selectedChars} 字符`;
+      }
+      yamlCursorStatus.textContent = text;
+    }
+    async function copyEditorText(text, successLabel) {
+      let copied = false;
+      try {
+        if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); copied = true; }
+      } catch { /* Fallback below when clipboard API is unavailable or denied. */ }
+      if (!copied && typeof document.execCommand === 'function') {
+        try { copied = document.execCommand('copy'); } catch { /* Ignore */ }
+      }
+      yamlCopyStatus.textContent = copied ? successLabel : '自动复制失败，请按 Cmd/Ctrl+C 复制。';
+    }
     function refreshYamlEditor() {
       if (!yamlEditor && typeof MihomoMonacoEditor !== 'undefined') {
-        yamlEditor = MihomoMonacoEditor.create(monacoHost, fileValues.value, value => { fileValues.value = value; }, () => generate.focus(), renderYamlProblems);
+        yamlEditor = MihomoMonacoEditor.create(
+          monacoHost,
+          fileValues.value,
+          value => { fileValues.value = value; },
+          () => { if (editorExpanded) { setEditorExpanded(false); yamlEditor?.focus?.(); } else generate.focus(); },
+          renderYamlProblems,
+          renderYamlCursor
+        );
       } else if (!yamlEditor && typeof CodeMirror !== 'undefined') {
         // Test/fallback path for environments that do not load the Monaco bundle.
         yamlEditor = CodeMirror.fromTextArea(fileValues, {
@@ -427,12 +471,13 @@
       yamlEditor?.layout?.();
       yamlEditor?.refresh?.();
     }
-    // Problems panel under the editor; messages come from the YAML worker and are rendered as text only.
+    // Problems panel under the editor; messages come from the YAML worker and validator and are rendered as text only.
     const yamlProblems = document.querySelector('#yaml-problems'), yamlProblemCount = document.querySelector('#yaml-problem-count');
     function renderYamlProblems(list) {
       const errors = list.filter(item => item.severity === 'error').length, warnings = list.length - errors;
       yamlProblemCount.textContent = list.length ? `✖ ${errors} 个错误　⚠ ${warnings} 个警告` : '✔ 未发现问题';
       yamlProblemCount.classList.toggle('has-error', errors > 0);
+      yamlProblemCount.disabled = !list.length;
       yamlProblems.hidden = !list.length;
       yamlProblems.replaceChildren(...list.slice(0, 100).map(item => {
         const row = document.createElement('li'), badge = document.createElement('span'), where = document.createElement('span'), text = document.createElement('span');
@@ -447,14 +492,30 @@
         return row;
       }));
     }
+    document.querySelector('#find-yaml').onclick = () => yamlEditor?.find?.();
+    document.querySelector('#copy-selection-yaml').onclick = () => {
+      const info = yamlEditor?.getSelectionOrLine?.();
+      if (info && info.text !== undefined) {
+        return copyEditorText(info.text, info.isSelection ? `已复制选中内容（${info.text.length} 字符）。` : `已复制第 ${info.lineNumber} 行。`);
+      }
+      return copyEditorText(fileValues.value, '已复制全部配置。');
+    };
+    document.querySelector('#copy-all-yaml').onclick = () => copyEditorText(yamlEditor?.getValue?.() ?? fileValues.value, '已复制全部配置。');
+    toggleWrapButton.onclick = () => {
+      const wrapped = yamlEditor?.toggleWordWrap?.();
+      if (typeof wrapped === 'boolean') toggleWrapButton.setAttribute('aria-pressed', String(wrapped));
+    };
     document.querySelector('#fold-all').onclick = () => yamlEditor?.foldAll?.();
     document.querySelector('#unfold-all').onclick = () => yamlEditor?.unfoldAll?.();
     document.querySelector('#fold-top').onclick = () => yamlEditor?.foldToTopLevel?.();
     document.querySelector('#format-yaml').onclick = () => yamlEditor?.format?.();
+    toggleExpandButton.onclick = () => { setEditorExpanded(!editorExpanded); yamlEditor?.focus?.(); };
+    yamlProblemCount.onclick = () => yamlEditor?.nextProblem?.();
     function setMode(next) {
       mode = next;
       localStorage.setItem('mihomo-mode', mode);
       const file = mode === 'file';
+      if (!file && editorExpanded) setEditorExpanded(false);
       formEditor.hidden = file;
       formEditor.disabled = file;
       fileEditor.hidden = !file;

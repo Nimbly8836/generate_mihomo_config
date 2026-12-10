@@ -182,6 +182,62 @@ test("editor toolbar folds/unfolds/formats and problems list renders safe text a
   assert.match(element("#yaml-problem-count").textContent, /未发现问题/);
 });
 
+test("editor toolbar supports find, wrap toggle, touchpad copy helpers, expand/Esc and cursor status", async () => {
+  const { context, element } = page(false);
+  const calls = [];
+  let onEscape, onCursor, wrapped = true, selection = { text: "port: 7890", isSelection: false, lineNumber: 1 };
+  let copied = null;
+  context.navigator.clipboard = { writeText: async (text) => { copied = text; } };
+  context.MihomoMonacoEditor = {
+    create(_host, _value, _change, escape, _problems, cursor) {
+      onEscape = escape; onCursor = cursor; return this;
+    },
+    getValue() { return "port: 7890\ngroup_mode: simple\n"; },
+    getSelectionOrLine() { return selection; },
+    layout() { calls.push("layout"); },
+    focus() { calls.push("focus"); },
+    setTheme() {},
+    find() { calls.push("find"); },
+    toggleWordWrap() { wrapped = !wrapped; calls.push(`wrap:${wrapped}`); return wrapped; },
+    nextProblem() { calls.push("nextProblem"); },
+  };
+  element("#file-mode").onclick();
+
+  element("#find-yaml").onclick();
+  assert.equal(calls.at(-1), "find");
+
+  element("#toggle-wrap").onclick();
+  assert.equal(calls.at(-1), "wrap:false");
+
+  await element("#copy-selection-yaml").onclick();
+  assert.equal(copied, "port: 7890");
+  assert.match(element("#yaml-copy-status").textContent, /已复制第 1 行/);
+
+  selection = { text: "group_mode", isSelection: true, lineNumber: 2 };
+  await element("#copy-selection-yaml").onclick();
+  assert.equal(copied, "group_mode");
+  assert.match(element("#yaml-copy-status").textContent, /已复制选中内容/);
+
+  await element("#copy-all-yaml").onclick();
+  assert.equal(copied, "port: 7890\ngroup_mode: simple\n");
+  assert.match(element("#yaml-copy-status").textContent, /已复制全部配置/);
+
+  onCursor({ line: 3, column: 7, selectedChars: 12, selectedLines: 2 });
+  assert.match(element("#yaml-cursor-status").textContent, /第 3 行，第 7 列.*已选中 2 行 \(12 字符\)/);
+
+  element("#yaml-problem-count").onclick();
+  assert.equal(calls.at(-1), "nextProblem");
+
+  // Expanding editor captures Esc to exit expanded mode first; second Esc focuses #generate.
+  element("#toggle-expand").onclick();
+  assert.equal(element("#toggle-expand").textContent, "退出放大");
+  onEscape();
+  assert.equal(element("#toggle-expand").textContent, "放大编辑");
+  assert.notEqual(element("#generate").focused, true);
+  onEscape();
+  assert.equal(element("#generate").focused, true);
+});
+
 test("every /assets path referenced by the page exists in the vendored build", () => {
   const refs = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
   assert.ok(refs.length >= 2, "expected editor script and stylesheet references");
