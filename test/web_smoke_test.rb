@@ -247,6 +247,8 @@ class WebSmokeTest < Minitest::Test
     assert_equal true, config.fetch('dns').fetch('ipv6')
     assert_includes config.fetch('dns').fetch('fake-ip-filter'), key
     assert_includes config.fetch('dns').fetch('nameserver-policy').fetch(key).first, 'disable-ipv6=true'
+    assert_includes config.fetch('rules'),
+                    'AND,((IP-CIDR6,::/0,no-resolve),(OR,((RULE-SET,openai_domain),(RULE-SET,claude_domain),(RULE-SET,gemini_domain),(RULE-SET,copilot_domain),(RULE-SET,ai_domain)))),REJECT'
   end
 
   def test_yaml_input_retains_explicit_false

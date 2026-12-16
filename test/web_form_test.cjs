@@ -261,7 +261,7 @@ test("Monaco YAML editor assets are served locally without a CDN", () => {
   assert.doesNotMatch(html, /<(?:script|link)[^>]*(?:src|href)="https?:/);
 });
 
-test("primary form guidance is concise and describes Clash subscriptions", () => {
+test("primary form guidance is beginner-friendly and concise", () => {
   for (const text of [
     "直接填写参数，或编辑完整",
     "配置入口端口、分组模式与 Web 密钥。",
@@ -269,26 +269,23 @@ test("primary form guidance is concise and describes Clash subscriptions", () =>
   ])
     assert.equal(html.includes(text), false, text);
   const providersHint = html.match(/<p id="providers-hint"[^>]*>(.*?)<\/p>/)[1];
-  assert.match(providersHint, /Clash 类型的订阅链接/);
+  assert.match(providersHint, /Clash \/ Mihomo 订阅链接/);
   assert.doesNotMatch(providersHint, /不是分流规则集/);
   assert.match(
     html,
-    /id="group-mode-hint"[^>]*>simple：基础分类；detailed：增加具体服务分组。/,
+    /id="group-mode-hint"[^>]*>简洁模式按大类分流；精细模式会额外拆出常见服务分组。/,
   );
 });
 
-test("subscriptions precede the clearly named client and Web panel settings", () => {
-  const nav = html.match(/<nav class="section-nav"[\s\S]*?<\/nav>/)[0];
-  assert.ok(nav.indexOf('href="#subscriptions"') < nav.indexOf('href="#general"'));
-  assert.match(nav, /href="#general">Web 面板与客户端设置<\/a>/);
+test("subscriptions are the only expanded primary section and client settings stay clearly labeled inside more settings", () => {
+  assert.doesNotMatch(html, /<nav class="section-nav"/);
   assert.ok(html.indexOf('<section id="subscriptions"') < html.indexOf('<section id="general"'));
   const settings = html.match(/<section id="general"[\s\S]*?<\/section>/)[0];
-  assert.match(settings, /<h2>Web 面板与客户端设置<\/h2>/);
-  assert.match(settings, /不影响当前生成器网站的端口或访问权限/);
-  for (const label of ['代理端口（HTTP / SOCKS5）', '面板连接端口（API）', '策略分组模式', '面板 API 密钥'])
+  assert.match(settings, /<h2>客户端端口与控制面板<\/h2>/);
+  assert.match(settings, /不影响当前网页/);
+  for (const label of ['代理端口', '控制面板端口', '分流分组方式', '控制面板密码'])
     assert.ok(settings.includes(`<label>${label}`), label);
-  for (const hint of ['mixed-port', 'external-controller', '对应 secret', '不是本网站的登录密码'])
-    assert.ok(settings.includes(hint), hint);
+  assert.ok(settings.includes('不是本网站的登录密码'));
   for (const [field, hint] of [['port', 'proxy-port-hint'], ['web_port', 'panel-port-hint'], ['web_secret', 'panel-secret-hint']]) {
     assert.match(settings, new RegExp(`name="${field}"[^>]*aria-describedby="${hint}"`));
     assert.ok(settings.includes(`id="${hint}"`));
@@ -316,25 +313,23 @@ test("download is only offered in the result dialog with a concise label", () =>
   assert.equal((html.match(/id="download"/g) || []).length, 1);
 });
 
-test("advanced features start collapsed after the two primary sections", () => {
+test("only subscriptions stay expanded by default while all other settings start collapsed", () => {
   const opening = html.match(/<details id="advanced-settings"[^>]*>/);
   assert.ok(opening, "advanced settings disclosure is missing");
   assert.doesNotMatch(opening[0], /\bopen(?:\s|=|>)/);
   const advanced = html.indexOf(opening[0]);
-  for (const id of ["general", "subscriptions"])
-    assert.ok(html.indexOf(`id="${id}"`) < advanced);
-  for (const id of ["wireguard", "custom-rules", "external-rules"])
-    assert.ok(html.indexOf(`id="${id}"`) > advanced);
-  const nav = html.match(/<nav class="section-nav"[\s\S]*?<\/nav>/)[0];
-  assert.match(nav, /href="#advanced-settings"/);
-  assert.doesNotMatch(nav, /href="#(?:wireguard|custom-rules|external-rules)"/);
-});
-
-test("advanced navigation opens the optional controls", () => {
-  const { element } = page(false);
-  assert.equal(element("#advanced-settings").open, false);
-  element("#advanced-link").onclick();
-  assert.equal(element("#advanced-settings").open, true);
+  assert.ok(html.indexOf('id="subscriptions"') < advanced);
+  for (const id of [
+    "general",
+    "subscription-extras",
+    "subscription-group-settings",
+    "failover-settings",
+    "experimental",
+    "wireguard",
+    "custom-rules",
+    "external-rules",
+  ])
+    assert.ok(html.indexOf(`id="${id}"`) > advanced, `${id} should be inside #advanced-settings`);
 });
 
 test("invalid advanced controls are revealed without expanding for basic errors", () => {
@@ -464,8 +459,7 @@ test("failed generation does not open a success dialog", async () => {
 
 test("decorative numbering and idle status are absent", () => {
   assert.doesNotMatch(html, /section-index|result-label|生成状态|>就绪</);
-  const nav = html.match(/<nav class="section-nav"[\s\S]*?<\/nav>/)[0];
-  assert.doesNotMatch(nav, /\b0[1-5]\b/);
+  assert.doesNotMatch(html, /<nav class="section-nav"/);
   assert.match(html, /<pre id="status"[^>]*\bhidden\b/);
 });
 
@@ -1268,6 +1262,7 @@ test("AI IPv4 DNS is opt-in, advanced, and independent of global IPv6 and IP4P",
     assert.equal(config.dns.ipv6, ipv6);
     assert.equal(config.experimental['dialer-ip4p-convert'], true);
     assert.ok(config.dns['fake-ip-filter'].some(value => value.startsWith('rule-set:openai_domain')));
+    assert.ok(config.rules.some(rule => rule.startsWith('AND,((IP-CIDR6,::/0,no-resolve),(OR,((RULE-SET,openai_domain)') && rule.endsWith('))),REJECT')));
   }
 });
 
@@ -1983,7 +1978,7 @@ test("checked subscription sources join my_proxy or a new group without editing 
     subscription_group_sources_2: ["main", "backup"],
     group_rules: "combined: DOMAIN-SUFFIX,group.example",
   });
-  assert.match(html, /把订阅节点加入分组/);
+  assert.match(html, /把订阅节点加入指定分组/);
   assert.match(html, /data-select-all/);
   assert.ok(
     element("#subscription-group-targets").children.some(
@@ -2074,7 +2069,6 @@ test("same-name subscription rows merge every source and deduplicate exact repea
     provider_url: ['https://example.com/one.yaml', 'https://example.com/two.yaml', 'https://example.com/one.yaml'],
     provider_prefix: ['', 'Second', ''],
   });
-  assert.match(html, /同名订阅自动合并来源/);
   await element("#form").onsubmit({ preventDefault() {} });
   assert.equal(requests.length, 1);
   // Keep form and YAML/API semantics in the shared generator, not in the UI.

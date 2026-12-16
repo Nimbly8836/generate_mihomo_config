@@ -203,6 +203,37 @@ class TemplateContext
     GEMINI_EXTRA_EXACT_DOMAINS +
     GEMINI_EXTRA_SUFFIX_DOMAINS.map { |domain| "+.#{domain}" }
   ).freeze
+  AI_IPV6_REJECT_RULESET_CONDITIONS = %w[
+    openai_domain claude_domain gemini_domain copilot_domain ai_domain
+  ].map { |name| "(RULE-SET,#{name})" }.freeze
+  AI_IPV6_REJECT_EXTRA_CONDITIONS = (
+    GEMINI_EXTRA_EXACT_DOMAINS.map { |domain| "(DOMAIN,#{domain})" } +
+    GEMINI_EXTRA_SUFFIX_DOMAINS.reject { |domain| domain == 'aiplatform.googleapis.com' }
+                               .map { |domain| "(DOMAIN-SUFFIX,#{domain})" } +
+    [
+      '(DOMAIN-KEYWORD,aiplatform.googleapis.com)',
+      '(DOMAIN-SUFFIX,chatgpt.com)',
+      '(DOMAIN-SUFFIX,openai.com)',
+      '(DOMAIN-SUFFIX,oaistatic.com)',
+      '(DOMAIN-SUFFIX,oaiusercontent.com)',
+      '(DOMAIN-SUFFIX,anthropic.com)',
+      '(DOMAIN-SUFFIX,claude.ai)',
+      '(DOMAIN-SUFFIX,claude.com)',
+      '(DOMAIN-SUFFIX,clau.de)',
+      '(DOMAIN-SUFFIX,claudeusercontent.com)',
+      '(DOMAIN-SUFFIX,gemini.google.com)',
+      '(DOMAIN-SUFFIX,gemini.google)',
+      '(DOMAIN-SUFFIX,generativelanguage.googleapis.com)',
+      '(DOMAIN-SUFFIX,ai.google.dev)',
+      '(DOMAIN-SUFFIX,aistudio.google.com)',
+      '(DOMAIN-SUFFIX,notebooklm.google)',
+      '(DOMAIN-SUFFIX,notebooklm.google.com)',
+      '(DOMAIN-SUFFIX,copilot.microsoft.com)',
+      '(DOMAIN-SUFFIX,copilot.com)',
+      '(DOMAIN-SUFFIX,copilot.cloud.microsoft)',
+      '(DOMAIN-SUFFIX,githubcopilot.com)'
+    ]
+  ).freeze
   DEFAULT_URL_TEST = {
     'url' => 'https://www.gstatic.com/generate_204',
     'interval' => 300,
@@ -261,6 +292,15 @@ class TemplateContext
       exit 1
     end
     value
+  end
+
+  def ai_ipv6_reject_rules
+    return [] unless ai_ipv4_only
+
+    [
+      "AND,((IP-CIDR6,::/0,no-resolve),(OR,(#{AI_IPV6_REJECT_RULESET_CONDITIONS.join(',')}))),REJECT",
+      "AND,((IP-CIDR6,::/0,no-resolve),(OR,(#{AI_IPV6_REJECT_EXTRA_CONDITIONS.join(',')}))),REJECT"
+    ]
   end
 
   def fake_ip_filter_mode

@@ -765,6 +765,12 @@ rules:
   - RULE-SET,tracker,download
 
 <% route = ->(simple, detailed) { group_mode == 'detailed' ? detailed : simple } -%>
+<% if ai_ipv4_only -%>
+  # AI IPv6 规则层硬拦截：防止缓存/DoH/SVCB 漏网的 IPv6 连接尝试直出或卡顿，立即 REJECT 促使其切回 IPv4。
+<% ai_ipv6_reject_rules.each do |rule| -%>
+  - <%= rule %>
+<% end -%>
+<% end -%>
   # AI：专用规则优先，综合 AI 集合兜底。
   - RULE-SET,openai_domain,<%= route.call('ai', 'openai') %>
   - RULE-SET,claude_domain,<%= route.call('ai', 'claude') %>

@@ -49,8 +49,8 @@
     a:hover { text-decoration-color: currentColor; }
     .hint { color: var(--muted-foreground); font-size: 13px; line-height: 1.75; overflow-wrap: anywhere; }
     code { padding: 2px 5px; border-radius: 4px; background: var(--muted); color: var(--foreground); font: .92em ui-monospace, monospace; overflow-wrap: anywhere; }
-    .workspace-bar { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
-    .mode-switch { display: inline-flex; align-items: center; gap: 6px; margin-bottom: -1px; }
+    .workspace-bar { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+    .mode-switch { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 -1px -12px; }
     #top-subscriptions { min-height: 36px; margin-bottom: 7px; padding: 6px 13px; border-radius: 8px; background: var(--card); font-size: 13px; font-weight: 500; }
     .mode-switch svg, #top-subscriptions svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .75; }
     .count-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--muted); border: 1px solid var(--border); color: var(--foreground); font-size: 11px; font-weight: 600; }
@@ -68,18 +68,14 @@
     #generate:disabled { cursor: wait; }
     button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
     .theme-toggle { flex-shrink: 0; width: 40px; padding: 0; font-size: 17px; filter: grayscale(1); }
-    .mode-switch button { position: relative; min-height: 40px; padding: 8px 14px 11px; border: 0; border-radius: 7px 7px 0 0; background: transparent; color: var(--muted-foreground); font-size: 14px; font-weight: 500; transition: color .15s, background-color .15s; }
-    .mode-switch button::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--foreground); transform: scaleX(0); transition: transform .18s ease; }
+    .mode-switch button { position: relative; min-height: 40px; padding: 8px 12px 11px; border: 0; border-radius: 7px 7px 0 0; background: transparent; color: var(--muted-foreground); font-size: 14px; font-weight: 500; transition: color .15s, background-color .15s; }
+    .mode-switch button::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--foreground); transform: scaleX(0); transition: transform .18s ease; }
     .mode-switch button:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
     .mode-switch button.active { color: var(--foreground); font-weight: 600; background: transparent; }
     .mode-switch button.active::after { transform: scaleX(1); }
     .mode-switch button.active svg { opacity: 1; }
     .mode-switch button.active:hover:not(:disabled) { background: var(--muted); }
-    #form-editor { display: grid; grid-template-columns: 156px minmax(0, 1fr); align-items: start; gap: 28px; margin: 0; padding: 0; border: 0; min-width: 0; }
-    .section-nav { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 24px; }
-    .nav-heading { margin: 0 0 10px 12px; color: var(--muted-foreground); font-size: 11px; letter-spacing: .06em; }
-    .section-nav a { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px 12px; border-radius: 7px; text-decoration: none; color: var(--muted-foreground); font-size: 13px; }
-    .section-nav a:hover, .section-nav a:focus-visible { background: var(--muted); color: var(--foreground); }
+    #form-editor { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
     .sections { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
     section { padding: 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); scroll-margin-top: 24px; }
     .section-header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
@@ -101,11 +97,18 @@
     #ip4p-hint { margin: 8px 0 0 26px; font-size: 12px; }
     .entry-card { margin: 20px 0; padding: 20px; min-width: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--background); }
     legend { padding: 0 8px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
-    #add-provider, #add-wg, #add-rule-provider { width: 100%; border-style: dashed; min-height: 44px; }
-    .provider-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px 12px; margin: 12px 0; padding: 12px; }
-    .provider-entry > label { margin: 0; }
-    .provider-entry > details { grid-column: 1 / -1; margin: 0; }
-    .provider-entry > [data-remove] { grid-column: 2; grid-row: 1; }
+    #add-wg, #add-rule-provider { width: 100%; border-style: dashed; min-height: 44px; }
+    #add-provider { margin-top: 10px; min-height: 36px; padding: 6px 14px; border-style: dashed; font-size: 13px; color: var(--muted-foreground); background: transparent; }
+    #add-provider:hover:not(:disabled) { color: var(--foreground); background: var(--muted); }
+    .provider-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; padding: 12px 0; border-top: 1px solid var(--border); }
+    .provider-entry:first-child { border-top: 0; padding-top: 0; }
+    .provider-entry > input[name="provider_url"] { grid-column: 1; grid-row: 1; }
+    .provider-entry > [data-remove] { grid-column: 2; grid-row: 1; min-height: 40px; padding: 6px 12px; border-color: transparent; color: var(--muted-foreground); font-size: 12px; }
+    .provider-entry > [data-remove]:hover:not(:disabled) { color: var(--destructive); background: var(--destructive-background); border-color: var(--destructive); }
+    .provider-entry > details { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; }
+    .provider-entry > details > summary { padding: 4px 0 2px; font-size: 12px; color: var(--muted-foreground); }
+    .provider-entry > details[open] { padding-bottom: 4px; }
+    .provider-entry > details > .grid { margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); }
     #add-wg::before, #add-rule-provider::before { content: '+'; font-size: 18px; font-weight: 400; }
     [data-remove] { color: var(--destructive); background: transparent; }
     [data-remove]:hover:not(:disabled) { background: var(--destructive-background); border-color: var(--destructive); }
@@ -206,10 +209,6 @@
     #copy-message { margin-bottom: 0; }
     @media (max-width: 760px) {
       .app-shell { padding: 24px 16px; }
-      #form-editor { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-      .section-nav { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px; }
-      .section-nav a { padding: 7px 10px; gap: 6px; font-size: 12px; min-height: 40px; }
-      .nav-heading { display: none; }
       section { padding: 20px; }
       .form-actions { bottom: 8px; padding: 14px; }
       .form-actions > .hint { display: none; }
@@ -224,7 +223,7 @@
       .entry-card { padding: 14px; }
       :where(input, textarea, select):not(:where(.monaco-editor *)) { font-size: 16px; }
       .workspace-bar { flex-direction: column; align-items: stretch; gap: 10px; }
-      .mode-switch { display: flex; width: 100%; }
+      .mode-switch { display: flex; width: 100%; margin-left: 0; }
       .mode-switch button { flex: 1; padding: 9px 10px 11px; font-size: 13px; }
       #top-subscriptions { width: 100%; margin-bottom: 0; order: -1; }
       #subscription-dialog, #result-dialog, #reference-dialog { padding: 18px; }
@@ -257,7 +256,7 @@
         <span class="editing-badge">编辑中</span>
         <strong id="editing-name"></strong>
         <span id="editing-dirty" class="editing-dirty" hidden>有未保存修改</span>
-        <span id="editing-mode-warning" class="editing-warning" hidden>当前在表单模式，更新将覆盖原 YAML <button id="back-to-yaml" type="button" class="btn-inline">回到 YAML</button></span>
+        <span id="editing-mode-warning" class="editing-warning" hidden>当前在简化填写页，直接更新会覆盖原有高级配置 <button id="back-to-yaml" type="button" class="btn-inline">回到配置文件</button></span>
         <span id="editing-copy-feedback" role="status" aria-live="polite" hidden></span>
       </div>
       <div class="editing-banner-actions">
@@ -267,168 +266,166 @@
       </div>
     </div>
     <fieldset id="form-editor" aria-label="配置参数">
-      <nav class="section-nav" aria-label="配置区域导航">
-        <p class="nav-heading">配置导航</p>
-        <a href="#subscriptions">节点订阅</a>
-        <a href="#general">Web 面板与客户端设置</a>
-        <a id="advanced-link" href="#advanced-settings">高级配置</a>
-      </nav>
       <div class="sections">
-      <section id="subscriptions"><header class="section-header"><h2>节点订阅</h2></header><p id="providers-hint" class="hint">填写 Clash 类型的订阅链接即可；名称与前缀可选。同名订阅自动合并来源，完全重复的条目只保留一份。</p>
+      <section id="subscriptions">
+        <header class="section-header"><h2>订阅链接</h2></header>
+        <p id="providers-hint" class="hint">粘贴机场提供的 Clash / Mihomo 订阅链接即可，支持添加多条；填好后点右下角「生成配置」就能使用。</p>
         <div id="provider-entries"></div>
-        <button type="button" id="add-provider">+ 添加订阅</button>
+        <button type="button" id="add-provider">+ 添加一条订阅</button>
+      </section>
+      <details id="advanced-settings">
+        <summary>更多设置（可选）<span class="advanced-description">端口与控制面板、分流模式、IPv6 与 AI 防泄露、节点分组、备用线路、内网连接和自定义规则</span></summary>
+        <div class="sections">
+      <section id="general">
+        <header class="section-header"><h2>客户端端口与控制面板</h2></header>
+        <p class="hint">以下设置用于生成后的 Mihomo 客户端，不影响当前网页，一般保持默认即可。</p>
+        <div class="grid">
+          <label>代理端口<input name="port" type="number" value="7890" min="1" max="65535" required aria-describedby="proxy-port-hint"><span id="proxy-port-hint" class="hint">客户端本地 HTTP / SOCKS5 代理端口，默认 7890。</span></label>
+          <label>控制面板端口<input name="web_port" type="number" value="9090" min="1" max="65535" required aria-describedby="panel-port-hint"><span id="panel-port-hint" class="hint">供客户端管理面板连接的端口，默认 9090。</span></label>
+          <label>分流分组方式<select name="group_mode" aria-label="分流分组方式" aria-describedby="group-mode-hint"><option value="simple">简洁模式（推荐）</option><option value="detailed">精细模式（按具体网站细分）</option></select><span id="group-mode-hint" class="hint">简洁模式按大类分流；精细模式会额外拆出常见服务分组。</span></label>
+          <label>控制面板密码<input name="web_secret" placeholder="留空自动生成" aria-describedby="panel-secret-hint"><span id="panel-secret-hint" class="hint">仅用于登录客户端管理面板，不是本网站的登录密码。</span></label>
+        </div>
+      </section>
+      <section id="subscription-extras">
+        <header class="section-header"><div><h2>订阅分组与备用线路</h2><p class="hint">按需把指定订阅放进单独分组，或在主机场不可用时自动切到备用线路。</p></div></header>
         <details id="subscription-group-settings">
-          <summary>把订阅节点加入分组</summary>
-          <p class="hint">选择目标组并勾选订阅，所选订阅的节点会一起加入该组；同名来源一起选择。可使用 my_proxy 或输入新组名，不需要手写 YAML。新组默认选用本组的自动测速选项，也可手动选节点。已有组的节点和筛选条件保留。</p>
+          <summary>把订阅节点加入指定分组</summary>
+          <p class="hint">选择目标分组并勾选上方已填的订阅，所选节点会自动汇总到该分组。可使用 my_proxy 或自定义新分组名。</p>
           <div id="subscription-group-entries"></div>
-          <button type="button" id="add-subscription-group">添加分组</button>
+          <button type="button" id="add-subscription-group">+ 添加分组</button>
           <datalist id="subscription-group-targets"></datalist>
         </details>
         <details id="failover-settings">
-          <summary>机场优先 · 自建节点保底</summary>
-          <label class="checkbox"><input name="failover_enabled" type="checkbox">启用自动故障转移组 failover</label>
-          <p class="hint">优先使用机场，探测失败后切到自建线路，恢复后自动回到机场。生成后请在客户端将 proxy 选为 failover；不会自动改变现有选择，也不会回退直连。</p>
+          <summary>主机场故障时自动切到备用线路</summary>
+          <label class="checkbox"><input name="failover_enabled" type="checkbox">启用自动切换备用线路（failover）</label>
+          <p class="hint">优先使用主机场，测速失败后自动切到备用自建线路，恢复后再自动切回。生成后需在客户端里把 proxy 选为 failover。</p>
           <fieldset id="failover-options" disabled>
-            <div id="failover-sources" class="grid"><div><h3>优先订阅（机场）</h3><div id="failover-primary-sources"></div></div><div><h3>保底订阅（自建线路）</h3><div id="failover-backup-sources"></div></div></div>
-            <p class="hint">先在上方填写节点订阅，再分别勾选，两侧不能重复。自建裸节点可在 YAML 中用 local_proxies 定义，并通过 failover.backup_nodes 指定；内网 WG 不会自动加入。</p>
-            <details id="failover-probe-settings"><summary>探测设置（可选）</summary><div class="grid">
-              <label>探测 URL<input name="failover_url" type="url" value="https://www.google.com/generate_204"></label>
-              <label>期望 HTTP 状态码<input name="failover_status" type="number" min="100" max="599" value="204"></label>
+            <div id="failover-sources" class="grid"><div><h3>优先使用的订阅（主机场）</h3><div id="failover-primary-sources"></div></div><div><h3>保底备用订阅（自建线路）</h3><div id="failover-backup-sources"></div></div></div>
+            <p class="hint">请先在最上方填写订阅链接，再分别勾选，两侧不能选同一条订阅。</p>
+            <details id="failover-probe-settings"><summary>健康检查参数（可选）</summary><div class="grid">
+              <label>测速地址<input name="failover_url" type="url" value="https://www.google.com/generate_204"></label>
+              <label>正常返回状态码<input name="failover_status" type="number" min="100" max="599" value="204"></label>
               <label>检查间隔（秒）<input name="failover_interval" type="number" min="1" max="3600" value="30"></label>
             </div></details>
-            <p class="hint">默认持续检测、5 秒超时，所选订阅的健康检查也会同步调整。建议使用可信 HTTPS 探测地址。测速成功不代表所有网站可用；切换需要探测时间，旧连接可能需要重试。</p>
+            <p class="hint">默认每 30 秒自动检测一次、超时 5 秒。测速切换需要一点时间，旧连接偶尔需手动刷新一下。</p>
           </fieldset>
         </details>
       </section>
-      <section id="general">
-        <header class="section-header"><h2>Web 面板与客户端设置</h2></header>
-        <p class="hint">以下设置用于生成后的 Mihomo 客户端及其控制面板，不影响当前生成器网站的端口或访问权限。</p>
-        <div class="grid">
-          <label>代理端口（HTTP / SOCKS5）<input name="port" type="number" value="7890" min="1" max="65535" required aria-describedby="proxy-port-hint"><span id="proxy-port-hint" class="hint">HTTP 与 SOCKS5 共用端口，对应 mixed-port。</span></label>
-          <label>面板连接端口（API）<input name="web_port" type="number" value="9090" min="1" max="65535" required aria-describedby="panel-port-hint"><span id="panel-port-hint" class="hint">对应 external-controller，供 Web 面板连接 Mihomo。</span></label>
-          <label>策略分组模式<select name="group_mode" aria-label="策略分组模式" aria-describedby="group-mode-hint"><option value="simple">simple</option><option value="detailed">detailed</option></select><span id="group-mode-hint" class="hint">simple：基础分类；detailed：增加具体服务分组。</span></label>
-          <label>面板 API 密钥<input name="web_secret" placeholder="留空自动生成" aria-describedby="panel-secret-hint"><span id="panel-secret-hint" class="hint">对应 secret，用于面板连接认证，不是本网站的登录密码。</span></label>
-        </div>
-      </section>
-      <details id="advanced-settings">
-        <summary>高级配置<span class="advanced-description">实验功能、WireGuard、自定义规则和外部规则集（可选）</span></summary>
-        <div class="sections">
       <section id="experimental">
-        <header class="section-header"><h2>实验功能</h2></header>
-        <label class="checkbox"><input name="dns_split_cn_foreign" type="checkbox" checked aria-describedby="dns-split-hint">国内外 DNS 分流</label>
-        <p id="dns-split-hint" class="hint">默认开启：国内域名直连国内 DNS，其他域名经 proxy 查询国外 DNS；节点域名单独直连解析。私有域名默认返回空答案，内网 DNS 请在 YAML 的 nameserver-policy 中指定。关闭后默认使用国内 DNS，AI IPv4 策略仍独立生效。</p>
+        <header class="section-header"><h2>网络与防泄露</h2></header>
+        <label class="checkbox"><input name="dns_split_cn_foreign" type="checkbox" checked aria-describedby="dns-split-hint">国内外智能 DNS 分流</label>
+        <p id="dns-split-hint" class="hint">默认开启：国内网站直连国内解析更快，海外网站经代理防污染。一般保持开启即可。</p>
         <label class="checkbox"><input name="enable_ipv6" type="checkbox" aria-describedby="enable-ipv6-hint">启用 IPv6</label>
-        <p id="enable-ipv6-hint" class="hint">默认禁用。启用后打开顶层 IPv6 与 DNS AAAA；TUN 使用 inet6-address，仍受系统 IPv6 检查和网络连通性约束。不会自动设置 SKIP_SYSTEM_IPV6_CHECK。</p>
-        <label class="checkbox"><input name="ai_ipv4_only" type="checkbox" aria-describedby="ai-ipv4-hint">AI 域名仅解析 IPv4</label>
-        <p id="ai-ipv4-hint" class="hint">默认关闭，可与“启用 IPv6”同时开启。经 ai 策略组查询国外 DNS，并过滤 AI 域名 AAAA/HTTPS 记录；普通域名仍可使用 IPv6，不控制机场服务器的 IPv6 出站，也不阻止绕过 Mihomo 的连接。</p>
+        <p id="enable-ipv6-hint" class="hint">默认关闭。仅当你本地网络和代理客户端都需要使用 IPv6 时开启。</p>
+        <label class="checkbox"><input name="ai_ipv4_only" type="checkbox" aria-describedby="ai-ipv4-hint">AI 网站强制仅走 IPv4</label>
+        <p id="ai-ipv4-hint" class="hint">默认关闭，可与“启用 IPv6”同时开启。开启后 AI 网站只解析 IPv4，并在规则层直接拦截漏网的 IPv6 连接以快速切回 IPv4，减少因节点不支持 IPv6 导致的报错或风控（不影响普通网站 IPv6，也无法控制代理服务器自身出站或浏览器绕过客户端的流量）。</p>
         <label class="checkbox"><input name="ip4p" type="checkbox" aria-describedby="ip4p-hint">启用 IP4P（实验功能）</label>
-        <p id="ip4p-hint" class="hint">仅影响表单模式。需要支持 dialer-ip4p-convert 的 Mihomo 核心；不会自动开启 IPv6 或修改 WG 节点。YAML 模式请使用 config_overrides 配置。</p>
+        <p id="ip4p-hint" class="hint">默认关闭，需要支持 dialer-ip4p-convert 的新版 Mihomo 客户端核心，普通用户无需开启。</p>
       </section>
       <section id="wireguard">
-        <header class="section-header"><div><h2>WireGuard 内网节点</h2><p class="hint">默认只处理内网规则；final 可手动选择，不会默认选中 WG。</p></div></header>
-        <details><summary>节点命名、规则优先级与密钥说明</summary><p class="hint">点击添加后填写节点参数。每条配置自动生成 wg_名称 分组和内网规则；手写规则仍优先。移除卡片可取消该节点。密钥不会写入浏览器本地存储，但会包含在下载的配置中。</p></details>
+        <header class="section-header"><div><h2>WireGuard 内网连接</h2><p class="hint">用于连回公司或家庭内网，默认只代理内网地址，不影响正常上网。</p></div></header>
+        <details><summary>使用说明与密钥提示</summary><p class="hint">每条配置会自动生成对应的 wg_名称 分组和内网分流规则。密钥不会保存到浏览器缓存，但会写入生成的配置文件，请妥善保管。</p></details>
         <div id="wg-entries"></div>
-        <button type="button" id="add-wg">添加 WG 节点</button>
+        <button type="button" id="add-wg">添加内网节点</button>
       </section>
-      <section id="custom-rules"><header class="section-header"><div><h2>自定义规则</h2><p class="hint">将指定域名或网段交给对应分组。</p></div></header>
-        <p class="hint">下方填写手写匹配条件，每行一条，例如 DOMAIN-SUFFIX,example.com 或 IP-CIDR,192.168.10.0/24。只写“类型,匹配值”，不要附加目标组、no-resolve 等选项。完整或逻辑规则请在 YAML 模式使用 local_rules。</p>
-        <label>直接代理到 proxy<textarea name="proxy_rules" aria-describedby="external-rule-hint" placeholder="DOMAIN-SUFFIX,example.com&#10;DOMAIN,api.example.com"></textarea></label>
-        <p id="external-rule-hint" class="hint callout">外部列表 URL 请填到下面的<a href="#external-rules">“外部规则集”</a>，目标组设为 <code>proxy</code>；不要直接粘贴到这里。</p>
-        <label>直接连接到 DIRECT<textarea name="direct_rules" placeholder="DOMAIN-SUFFIX,lan.example.com"></textarea></label>
-        <label>插入已有组或新建组<textarea name="group_rules" aria-describedby="group-help" placeholder="chat: DOMAIN-SUFFIX,t.me&#10;media: GEOSITE,youtube&#10;ai: DOMAIN-SUFFIX,example.ai"></textarea></label>
-        <p class="hint">每行：组名: 类型,匹配值。已有组直接复用；新组自动创建，默认跟随 proxy，可选各地区组和 DIRECT。simple 模式手写 telegram 等名称时只创建自定义组，不会启用 detailed 的内置服务规则。</p>
+      <section id="custom-rules"><header class="section-header"><div><h2>自定义分流规则</h2><p class="hint">手动指定某些网站固定走代理、直连或某个分组。</p></div></header>
+        <p class="hint">每行填一条，格式为“规则类型,网址或网段”，例如 <code>DOMAIN-SUFFIX,example.com</code>（匹配整个域名）或 <code>IP-CIDR,192.168.10.0/24</code>。</p>
+        <label>强制走代理<textarea name="proxy_rules" aria-describedby="external-rule-hint" placeholder="DOMAIN-SUFFIX,example.com&#10;DOMAIN,api.example.com"></textarea></label>
+        <p id="external-rule-hint" class="hint callout">如果要导入网上的规则列表链接，请填到下面的<a href="#external-rules">「外部规则列表」</a>，不要直接粘贴在这里。</p>
+        <label>强制直连（不走代理）<textarea name="direct_rules" placeholder="DOMAIN-SUFFIX,lan.example.com"></textarea></label>
+        <label>指定到某个分组<textarea name="group_rules" aria-describedby="group-help" placeholder="chat: DOMAIN-SUFFIX,t.me&#10;media: GEOSITE,youtube&#10;ai: DOMAIN-SUFFIX,example.ai"></textarea></label>
+        <p class="hint">每行格式为“分组名: 规则类型,网址”。填写已有分组直接加入，填写新名字会自动创建分组。</p>
         <p id="group-help" class="hint callout" aria-live="polite"></p>
-        <details><summary>隐藏自动测速组与特殊目标</summary><p id="auto-group-help" class="hint"></p><p class="hint">hk、jp 等地区组默认选择对应的隐藏 auto 组，也可手动选择本地区节点。地区组和 auto 组均不包含 my_proxy / DIRECT，无匹配节点时拒绝连接。DIRECT、REJECT 仍可作为规则目标。</p></details>
+        <details><summary>查看全部自动测速分组名称</summary><p id="auto-group-help" class="hint"></p><p class="hint">各地区分组默认自动挑选最快节点，也可在客户端里手动切换。规则目标还支持 DIRECT（直连）和 REJECT（拦截）。</p></details>
       </section>
       <section id="external-rules">
-        <header class="section-header"><div><h2>外部规则集</h2><p class="hint">添加规则直链，自动生成 rule-providers 和 RULE-SET；目标组也可以填写新名称。</p></div></header>
-        <p class="hint">填写 Clash/Mihomo 规则集的直链，不是节点订阅或网页地址。由 Mihomo 使用配置时下载，本页面不会访问该 URL。</p>
-        <details><summary>如何选择内容类型、格式和目标组？</summary>
-        <p class="hint">默认通过 DIRECT 下载，每 24 小时更新。</p>
+        <header class="section-header"><div><h2>外部规则列表</h2><p class="hint">导入网上的规则列表直链，由客户端在运行时自动下载更新。</p></div></header>
+        <p class="hint">这里填的是规则列表文件的直链，不是机场节点订阅链接。本网页不会访问你填写的地址。</p>
+        <details><summary>各项参数怎么选？</summary>
+        <p class="hint">客户端默认直连下载，每 24 小时自动更新一次。</p>
         <ul class="hint">
-          <li>domain：纯域名列表；ipcidr：IP 网段列表；classical：带规则类型的列表，例如 DOMAIN-SUFFIX,example.com（不要带目标组）。</li>
-          <li>yaml：带 payload 的规则文件；text：逐行文本；mrs：二进制规则集，仅支持 domain / ipcidr。</li>
-          <li>例如：custom_media | https://example.com/media.mrs | domain | mrs | media。若希望全部走普通代理，将目标组改为 proxy。</li>
-          <li>匹配优先级：手写规则 → WG 内网规则 → 默认 SSH 直连 → 外部规则集 → 默认服务规则。</li>
+          <li>内容类型：domain（纯域名列表）、ipcidr（IP 网段列表）、classical（混合规则列表）。</li>
+          <li>文件格式：mrs（二进制高效格式，仅支持 domain / ipcidr）、yaml、text（纯文本）。</li>
+          <li>不知道目标分组选什么时，填 <code>proxy</code> 表示全部走代理。</li>
         </ul>
         </details>
         <div id="rule-entries"></div>
-        <button type="button" id="add-rule-provider">添加外部规则集</button>
+        <button type="button" id="add-rule-provider">添加外部规则列表</button>
         <datalist id="policy-targets"></datalist>
       </section>
         </div>
       </details>
       </div>
     </fieldset>
-    <div id="file-editor" hidden><section><header class="section-header editor-header"><div><h2>values.yaml</h2><p class="hint">不会自动保存；手动发布或更新订阅时才保存源配置。实时校验 YAML 语法、values.yaml 配置项拼写与引用、Mihomo（config_overrides）配置项和路由规则格式。刷新页面会丢失未发布的修改。</p></div><button id="open-reference" type="button">参考配置</button></header><div class="editor-toolbar" role="toolbar" aria-label="编辑器操作"><button type="button" id="find-yaml" title="查找与替换（Cmd/Ctrl+F）">查找</button><button type="button" id="copy-selection-yaml" title="复制已选中的内容；未选中时直接复制当前行">复制选中/当前行</button><button type="button" id="copy-all-yaml" title="一键复制全部 YAML 配置">复制全部</button><button type="button" id="toggle-wrap" aria-pressed="true" title="自动换行，避免触摸板拖动选区时横向失控滚动">自动换行</button><button type="button" id="fold-all" title="折叠全部（Cmd/Ctrl+K Cmd/Ctrl+0）">全部收起</button><button type="button" id="unfold-all" title="展开全部（Cmd/Ctrl+K Cmd/Ctrl+J）">全部展开</button><button type="button" id="fold-top" title="只显示顶层配置项">只看顶层</button><button type="button" id="format-yaml" title="格式化（Shift+Alt+F）">格式化</button><button type="button" id="toggle-expand" aria-pressed="false" title="全屏放大编辑，按 Esc 退出">放大编辑</button><span class="spacer"></span><button type="button" id="yaml-problem-count" role="status" aria-live="polite" title="点击跳转到下一条问题"></button></div><div id="monaco-editor" aria-label="完整 values.yaml 配置编辑器"></div><div class="editor-statusbar"><span id="yaml-cursor-status">第 1 行，第 1 列</span><span id="yaml-copy-status" role="status" aria-live="polite"></span></div><ul id="yaml-problems" aria-label="YAML 问题列表" hidden></ul><textarea id="file-values" aria-label="完整 values.yaml 配置" spellcheck="false"></textarea><p class="hint">已针对触摸板优化选区（默认自动换行、禁用误拖拽、点行号不整行抢选）；未选中时按 Cmd/Ctrl+C 或点「复制选中/当前行」可直接复制整行。悬停 key 查看说明，Ctrl+Space 补全，点击下方问题可跳转定位。</p></section></div>
-    <div class="form-actions"><p id="actions-hint" class="hint">生成后下载配置，再导入 Mihomo 使用。</p><div class="action-buttons"><button id="my-subscriptions" type="button">我的配置订阅</button><button id="generate" type="submit">生成配置</button><button id="save-subscription" type="button" hidden>生成并更新订阅</button></div><div id="save-feedback" class="save-feedback" role="status" aria-live="polite" hidden><span id="save-feedback-text"></span><div class="save-feedback-actions"><button id="save-feedback-copy" type="button">复制链接</button><button id="save-feedback-preview" type="button">查看成品</button></div></div><pre id="status" role="alert" hidden></pre></div>
+    <div id="file-editor" hidden><section><header class="section-header editor-header"><div><h2>高级配置文件</h2><p class="hint">适合熟悉配置语法的用户直接编辑完整参数，实时检查拼写和格式错误。修改不会自动保存，刷新页面会丢失未发布的改动。</p></div><button id="open-reference" type="button">查看参考示例</button></header><div class="editor-toolbar" role="toolbar" aria-label="编辑器操作"><button type="button" id="find-yaml" title="查找与替换（Cmd/Ctrl+F）">查找</button><button type="button" id="copy-selection-yaml" title="复制已选中的内容；未选中时直接复制当前行">复制选中/当前行</button><button type="button" id="copy-all-yaml" title="一键复制全部配置">复制全部</button><button type="button" id="toggle-wrap" aria-pressed="true" title="自动换行，避免触摸板拖动选区时横向失控滚动">自动换行</button><button type="button" id="fold-all" title="折叠全部（Cmd/Ctrl+K Cmd/Ctrl+0）">全部收起</button><button type="button" id="unfold-all" title="展开全部（Cmd/Ctrl+K Cmd/Ctrl+J）">全部展开</button><button type="button" id="fold-top" title="只显示顶层配置项">只看顶层</button><button type="button" id="format-yaml" title="格式化（Shift+Alt+F）">格式化</button><button type="button" id="toggle-expand" aria-pressed="false" title="全屏放大编辑，按 Esc 退出">放大编辑</button><span class="spacer"></span><button type="button" id="yaml-problem-count" role="status" aria-live="polite" title="点击跳转到下一条问题"></button></div><div id="monaco-editor" aria-label="完整配置文件编辑器"></div><div class="editor-statusbar"><span id="yaml-cursor-status">第 1 行，第 1 列</span><span id="yaml-copy-status" role="status" aria-live="polite"></span></div><ul id="yaml-problems" aria-label="配置问题列表" hidden></ul><textarea id="file-values" aria-label="完整配置内容" spellcheck="false"></textarea><p class="hint">已针对触摸板优化选区；未选中时按 Cmd/Ctrl+C 或点「复制选中/当前行」可直接复制整行。悬停配置项可看说明，点击下方问题可直接跳转定位。</p></section></div>
+    <div class="form-actions"><p id="actions-hint" class="hint">填好订阅链接后点击生成，可下载或发布为固定订阅导入客户端。</p><div class="action-buttons"><button id="my-subscriptions" type="button">我的配置订阅</button><button id="generate" type="submit">生成配置</button><button id="save-subscription" type="button" hidden>生成并更新订阅</button></div><div id="save-feedback" class="save-feedback" role="status" aria-live="polite" hidden><span id="save-feedback-text"></span><div class="save-feedback-actions"><button id="save-feedback-copy" type="button">复制链接</button><button id="save-feedback-preview" type="button">查看配置</button></div></div><pre id="status" role="alert" hidden></pre></div>
   </form>
-  <footer class="page-footer">仅生成配置 · 实际代理连接由 Mihomo 核心处理</footer>
+  <footer class="page-footer">仅生成配置文件 · 实际代理连接由你的 Mihomo 客户端处理</footer>
   </main>
 
   <dialog id="result-dialog" aria-labelledby="result-title" aria-describedby="result-note">
-    <div class="dialog-header"><h2 id="result-title">生成成功</h2><button id="close-result" type="button" autofocus>关闭</button></div>
-    <p id="result-note" class="hint">配置已生成，可以复制或直接下载。内容可能包含密钥，请妥善保管。</p>
-    <label for="result-config">config.yaml</label>
+    <div class="dialog-header"><h2 id="result-title">配置已生成</h2><button id="close-result" type="button" autofocus>关闭</button></div>
+    <p id="result-note" class="hint">可以直接下载或复制使用，也可以点击「发布订阅」生成固定订阅链接导入客户端。内容可能含密钥，请妥善保管。</p>
+    <label for="result-config">生成的配置文件</label>
     <textarea id="result-config" readonly wrap="off" spellcheck="false"></textarea>
-    <label>配置名称<input id="publish-name" maxlength="80" placeholder="例如：家里电脑"></label>
+    <label>给这份订阅起个名字（发布订阅时使用）<input id="publish-name" maxlength="80" placeholder="例如：家里电脑、手机日常"></label>
     <p id="result-editing-hint" class="hint" hidden></p>
     <div class="dialog-actions"><button id="result-subscriptions" type="button">我的配置订阅</button><button id="publish" type="button" disabled>发布订阅</button><button id="publish-new" type="button" hidden disabled>另存为新订阅</button><button id="copy-config" type="button">复制配置</button><button id="download" type="button" disabled>下载配置</button></div>
-    <p class="hint">手动发布或更新时保存本次预览及对应源配置，只保留最后一次发布内容。订阅链接只能下载成品配置，不能读取源文件或管理订阅；请仅分享给可信对象。</p>
-    <div id="published" hidden><label>订阅链接<input id="published-url" readonly></label><button id="copy-published" type="button">复制链接</button></div>
+    <p class="hint">发布后会保存本次配置，以后随时可在「我的配置订阅」里修改并更新，客户端里的订阅链接无需重新导入。请仅将订阅链接分享给可信设备。</p>
+    <div id="published" hidden><label>固定订阅链接（复制到 Mihomo 客户端导入）<input id="published-url" readonly></label><button id="copy-published" type="button">复制链接</button></div>
     <p id="publish-message" class="hint" role="status" hidden></p>
     <p id="copy-message" class="hint" role="status" aria-live="polite" hidden></p>
   </dialog>
 
   <dialog id="reference-dialog" aria-labelledby="reference-title" aria-describedby="reference-note">
-    <div class="dialog-header"><h2 id="reference-title">values.yaml 参考配置</h2><button id="close-reference" type="button" autofocus>关闭</button></div>
-    <p id="reference-note" class="hint">公开示例涵盖常用及高级配置。复制后请替换订阅、地址和密钥；可选功能按注释启用，不会覆盖编辑区现有内容。</p>
-    <textarea id="reference-values" aria-label="values.yaml 参考示例" readonly wrap="off" spellcheck="false"></textarea>
+    <div class="dialog-header"><h2 id="reference-title">参考配置示例</h2><button id="close-reference" type="button" autofocus>关闭</button></div>
+    <p id="reference-note" class="hint">完整示例包含常用及高级写法。复制后请把里面的示例订阅和密钥替换成你自己的，不会覆盖当前编辑区内容。</p>
+    <textarea id="reference-values" aria-label="参考配置示例" readonly wrap="off" spellcheck="false"></textarea>
     <div class="dialog-actions"><button id="copy-reference" type="button" disabled>复制参考配置</button></div>
     <p id="reference-message" class="hint" role="status" aria-live="polite" hidden></p>
   </dialog>
 
   <dialog id="subscription-dialog" aria-labelledby="subscription-title">
     <div class="dialog-header"><div class="dialog-title-group"><h2 id="subscription-title">我的配置订阅</h2><span id="subscription-count" class="count-pill" hidden></span></div><button id="close-subscriptions" type="button">关闭</button></div>
-    <p class="hint">点「编辑源配置」加载到编辑器，改完按 <code>Ctrl/Cmd+S</code> 或点「生成并更新订阅」即可直接更新，原订阅链接不变。</p>
+    <p class="hint">点「编辑配置」即可修改，改完按 <code>Ctrl/Cmd+S</code> 或点「生成并更新订阅」立即生效，客户端里的订阅链接不用换。</p>
     <div id="subscription-search-bar" class="sub-toolbar" hidden><input id="subscription-search" type="search" placeholder="搜索订阅名称…" aria-label="搜索订阅名称"><span id="subscription-filter-hint" class="hint"></span></div>
     <div id="subscription-list" class="sub-cards" role="list" aria-label="已发布配置"></div>
     <div id="subscription-empty" class="sub-empty" hidden>
-      <p id="subscription-empty-text" class="hint">还没有已发布的配置订阅。生成配置后点击「发布订阅」，即可获得固定订阅链接。</p>
+      <p id="subscription-empty-text" class="hint">还没有已发布的订阅。在主页面填好订阅链接并生成配置后，点击「发布订阅」即可获得固定链接。</p>
       <button id="empty-import-recovery" type="button">从其他设备导入恢复码</button>
     </div>
     <p id="subscription-message" class="hint" role="status" aria-live="polite" hidden></p>
-    <details id="recovery-settings"><summary>跨设备同步与恢复码</summary>
+    <details id="recovery-settings"><summary>换设备同步 / 备份恢复码</summary>
       <div class="recovery-grid">
         <div class="recovery-box">
-          <h3>备份当前身份</h3>
-          <p class="hint">恢复码是长期管理密钥，请离线保存；可重复用于多台设备同时登录，只有主动重置才会废弃旧码。</p>
-          <label>恢复码（仅本页显示）<input id="recovery-code" readonly autocomplete="off" spellcheck="false"></label>
+          <h3>备份恢复码</h3>
+          <p class="hint">无需注册账号。复制并妥善保存这串恢复码，换浏览器或换设备后导入即可继续管理这些订阅。</p>
+          <label>我的恢复码（请离线保存）<input id="recovery-code" readonly autocomplete="off" spellcheck="false"></label>
           <div class="action-buttons"><button id="copy-recovery" type="button" disabled>复制恢复码</button><button id="rotate-recovery" type="button">重置恢复码</button></div>
         </div>
         <div class="recovery-box">
           <h3>从其他设备恢复</h3>
-          <p class="hint">清除 Cookie 或换设备后，粘贴 64 位恢复码即可同步管理已有订阅，不会注销其他设备。</p>
+          <p class="hint">清理浏览器数据或换新设备后，粘贴 64 位恢复码即可同步已有订阅，不会影响其他设备登录。</p>
           <label>导入恢复码<input id="import-code" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" placeholder="粘贴 64 位恢复码"></label>
           <div class="action-buttons"><button id="import-recovery" type="button">恢复身份</button></div>
         </div>
       </div>
-      <p id="storage-security-hint" class="hint recovery-footnote">配置、名称及订阅令牌采用 v2 加密保存（不兼容旧版恢复码、会话和链接），恢复码仅存摘要和密钥密文。会话最长一年；恢复码与 Cookie 均丢失后服务端无法找回管理权限和源配置，已有订阅链接仍可下载成品。</p>
+      <p id="storage-security-hint" class="hint recovery-footnote">所有配置、名称与链接均加密保存（v2 格式不兼容旧版数据）。登录状态最长保持一年；如果浏览器记录和恢复码同时丢失，服务器无法找回管理权限，但已生成的订阅链接仍可正常供客户端更新。</p>
     </details>
   </dialog>
 
   <template id="provider-template">
-    <div class="entry-card provider-entry" data-entry>
+    <div class="provider-entry" data-entry>
       <input type="hidden" name="provider_id">
-      <label>订阅 URL<input name="provider_url" type="url" placeholder="https://example.com/sub.yaml" aria-describedby="providers-hint"></label>
+      <input name="provider_url" type="url" placeholder="粘贴机场订阅链接，例如 https://example.com/sub.yaml" aria-label="订阅链接" aria-describedby="providers-hint">
+      <button type="button" data-remove>移除</button>
       <details>
-        <summary>名称与前缀（可选）</summary>
+        <summary>自定义名称或节点前缀（可选）</summary>
         <div class="grid">
-          <label>名称（留空自动命名）<input name="provider_name"></label>
-          <label>节点前缀（可选）<input name="provider_prefix"></label>
+          <label>订阅名称（留空自动命名）<input name="provider_name"></label>
+          <label>节点名前缀（可选）<input name="provider_prefix"></label>
         </div>
       </details>
-      <button type="button" data-remove>移除此订阅</button>
     </div>
   </template>
   <template id="wg-template">
@@ -492,7 +489,6 @@
     const subscriptionGroupSettings = document.querySelector('#subscription-group-settings');
     const subscriptionGroupEntries = document.querySelector('#subscription-group-entries');
     const advancedSettings = document.querySelector('#advanced-settings');
-    document.querySelector('#advanced-link').onclick = () => { advancedSettings.open = true; };
     form.addEventListener('invalid', event => {
       if (advancedSettings.contains(event.target)) advancedSettings.open = true;
       if (subscriptionGroupSettings.contains(event.target)) subscriptionGroupSettings.open = true;
@@ -534,8 +530,8 @@
       generate.classList.toggle('secondary-action', editing);
       if (!generate.disabled) generate.textContent = editing ? '生成预览' : '生成配置';
       document.querySelector('#actions-hint').textContent = editing
-        ? `正在编辑「${editingSubscription.name}」· 可直接更新订阅（Ctrl/Cmd+S）或先生成预览`
-        : '生成后下载配置，再导入 Mihomo 使用。';
+        ? `正在编辑「${editingSubscription.name}」· 可直接更新订阅（Ctrl/Cmd+S）或先预览配置`
+        : '填好订阅链接后点击生成，可下载或发布为固定订阅导入客户端。';
     }
     fileValues.oninput = () => updateEditingUi();
     function setEditorExpanded(next) {
@@ -1189,7 +1185,7 @@
         actions.className = 'sub-card-actions';
         const primaryGroup = document.createElement('div');
         primaryGroup.className = 'sub-card-group';
-        const editBtn = makeCardButton(isEditing ? '继续编辑' : '编辑源配置', 'edit', 'btn-primary', () => editSubscriptionRow(row));
+        const editBtn = makeCardButton(isEditing ? '继续编辑' : '编辑配置', 'edit', 'btn-primary', () => editSubscriptionRow(row));
         const renameBtn = makeCardButton('重命名', 'rename', '', () => {
           renamingSubscriptionId = isRenaming ? null : row.id;
           renderSubscriptionCards();

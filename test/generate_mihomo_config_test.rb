@@ -1354,7 +1354,18 @@ class GenerateMihomoConfigTest < Minitest::Test
           assert_equal ['rcode://success'], dns.fetch('nameserver-policy').fetch('rule-set:private')
           refute dns.key?('fallback')
           refute dns.key?('fallback-filter')
-          assert_equal baseline.fetch('rules'), config.fetch('rules')
+          rules = config.fetch('rules')
+          ruleset_reject = 'AND,((IP-CIDR6,::/0,no-resolve),(OR,((RULE-SET,openai_domain),(RULE-SET,claude_domain),(RULE-SET,gemini_domain),(RULE-SET,copilot_domain),(RULE-SET,ai_domain)))),REJECT'
+          extra_reject = rules.find { |rule| rule.start_with?('AND,((IP-CIDR6,::/0,no-resolve),(OR,((DOMAIN,waa-pa.clients6.google.com)') && rule.end_with?('))),REJECT') }
+          assert_includes rules, ruleset_reject
+          refute_nil extra_reject
+          assert_includes extra_reject, '(DOMAIN-SUFFIX,chatgpt.com)'
+          assert_includes extra_reject, '(DOMAIN-SUFFIX,claude.ai)'
+          assert_includes extra_reject, '(DOMAIN-KEYWORD,aiplatform.googleapis.com)'
+          openai_idx = rules.index('RULE-SET,openai_domain,ai')
+          assert_operator rules.index(ruleset_reject), :<, openai_idx
+          assert_operator rules.index(extra_reject), :<, openai_idx
+          assert_equal baseline.fetch('rules'), rules - [ruleset_reject, extra_reject]
           assert_equal baseline.fetch('proxy-groups'), config.fetch('proxy-groups')
           assert_mihomo_valid(path) if mihomo_available?
         end
