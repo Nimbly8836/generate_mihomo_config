@@ -636,16 +636,33 @@ function page(ip4p, extraFields = {}) {
     }
   };
   const requests = [];
+  const docListeners = {};
   const context = {
     URL,
     navigator: {},
     document: {
       querySelector: element,
       documentElement: element("root"),
-      createElement() {
+      listeners: docListeners,
+      addEventListener(type, handler) {
+        (docListeners[type] ||= []).push(handler);
+      },
+      createElement(tag) {
         return {
+          tagName: String(tag || "").toUpperCase(),
+          dataset: {},
+          setAttribute() {},
           append(...children) {
+            this.children = [...(this.children || []), ...children];
+          },
+          replaceChildren(...children) {
             this.children = children;
+          },
+          focus() {
+            this.focused = true;
+          },
+          select() {
+            this.selected = true;
           },
         };
       },
@@ -731,6 +748,25 @@ test("publishing is explicit and sends the exact last preview with CSRF headers"
   assert.equal(copied, "https://example.com/s/test-token");
 });
 
+function collectText(node) {
+  if (!node) return "";
+  const own = typeof node.textContent === "string" ? node.textContent : "";
+  const kids = (node.children || []).map(collectText).join(" ");
+  return [own, kids].filter(Boolean).join(" ");
+}
+function findNode(node, predicate) {
+  if (!node) return null;
+  if (predicate(node)) return node;
+  for (const child of node.children || []) {
+    const found = findNode(child, predicate);
+    if (found) return found;
+  }
+  return null;
+}
+function cardAction(card, action) {
+  return findNode(card, (node) => node.dataset?.action === action);
+}
+
 test("regeneration and errors clear stale publication and disable snapshot actions", async () => {
   const { context, element } = page(false);
   await element("#form").onsubmit({ preventDefault() {} });
@@ -742,7 +778,6 @@ test("regeneration and errors clear stale publication and disable snapshot actio
   assert.equal(element("#published-url").value, "");
   assert.equal(element("#published").hidden, true);
   assert.equal(element("#publish").disabled, true);
-  assert.equal(element("#update-subscription").disabled, true);
   assert.equal(element("#result-config").value, "");
   context.fetch = async () => ({
     ok: true,
@@ -798,11 +833,12 @@ test("late publish and generation responses cannot restore stale preview links",
   assert.equal(element("#result-config").value, "newest");
 });
 
-test("my subscriptions uses safe text and confirms snapshot updates, reset and delete", async () => {
+test("my subscriptions renders safe cards and confirms snapshot updates, reset and delete", async () => {
   const { context, element, requests } = page(false);
   await element("#form").onsubmit({ preventDefault() {} });
   const row = {
     id: "id",
+    name: "家里电脑",
     url: "https://example.com/s/token",
     updated_at: "<script>bad</script>",
   };
@@ -812,25 +848,25 @@ test("my subscriptions uses safe text and confirms snapshot updates, reset and d
     if (options.method === "GET")
       return { ok: true, json: async () => ({ subscriptions: [row] }) };
     mutations.push([url, options.method, JSON.parse(options.body)]);
-    return { ok: true, json: async () => ({}) };
+    return { ok: true, json: async () => ({ ...row }) };
   };
   await element("#my-subscriptions").onclick();
   assert.equal(element("#subscription-dialog").open, true);
   assert.equal(element("#result-dialog").open, false);
-  assert.match(
-    element("#subscription-list").children[0].textContent,
-    /<script>/,
-  );
-  assert.equal(element("#subscription-list").children[0].innerHTML, undefined);
-  assert.equal(element("#subscription-url").value, row.url);
-  assert.equal(element("#update-subscription").disabled, false);
+  assert.equal(element("#top-subscriptions-count").textContent, "1");
+  const card = element("#subscription-list").children[0];
+  assert.match(collectText(card), /<script>/);
+  assert.equal(findNode(card, (node) => node.innerHTML !== undefined), null);
+  const urlInput = findNode(card, (node) => node.className === "sub-url-input");
+  assert.equal(urlInput.value, row.url);
+  assert.ok(cardAction(card, "update"), "update action appears when preview exists");
   context.confirm = () => false;
-  await element("#delete-subscription").onclick();
+  await cardAction(card, "delete").onclick();
   assert.equal(mutations.length, 0);
   context.confirm = () => true;
-  await element("#update-subscription").onclick();
-  await element("#reset-subscription").onclick();
-  await element("#delete-subscription").onclick();
+  await cardAction(element("#subscription-list").children[0], "update").onclick();
+  await cardAction(element("#subscription-list").children[0], "reset").onclick();
+  await cardAction(element("#subscription-list").children[0], "delete").onclick();
   assert.deepEqual(mutations, [
     [
       "/api/subscriptions/id",
@@ -872,7 +908,11 @@ test("reusable recovery import and explicit reset clear inputs and support manua
     };
   };
   await element("#my-subscriptions").onclick();
-  assert.equal(element("#update-subscription").disabled, true);
+  assert.equal(element("#subscription-empty").hidden, false);
+  assert.equal(element("#empty-import-recovery").hidden, false);
+  element("#empty-import-recovery").onclick();
+  assert.equal(element("#recovery-settings").open, true);
+  assert.equal(element("#import-code").focused, true);
   const reusable = "0123456789abcdef".repeat(4);
   // Pasted from a chat: label, wrapped line, zero-width space, upper case, full-width digit.
   element("#import-code").value =
@@ -955,13 +995,18 @@ test("editing a published source only saves on explicit update or save-as-new", 
     return { ok: true, json: async () => result };
   };
   await element("#my-subscriptions").onclick();
-  await element("#edit-subscription").onclick();
+  await cardAction(element("#subscription-list").children[0], "edit").onclick();
   assert.equal(element("#file-values").value, original);
   assert.equal(element("#editing-name").textContent, row.name);
   assert.equal(element("#editing-state").hidden, false);
+  assert.equal(element("#editing-dirty").hidden, true);
+  assert.equal(element("#save-subscription").hidden, false);
+  assert.equal(element("#generate").textContent, "生成预览");
   assert.equal(element("#form-editor").disabled, true);
   const updated = original + "# next published source\n";
   element("#file-values").value = updated;
+  element("#file-values").oninput();
+  assert.equal(element("#editing-dirty").hidden, false);
   await element("#form").onsubmit({ preventDefault() {} });
   assert.equal(savedSource, original, "generation is not publication");
   assert.equal(element("#publish").textContent, "更新原订阅");
@@ -1001,6 +1046,8 @@ test("editing a published source only saves on explicit update or save-as-new", 
   );
   await element("#exit-editing").onclick();
   assert.equal(element("#editing-state").hidden, true);
+  assert.equal(element("#save-subscription").hidden, true);
+  assert.equal(element("#generate").textContent, "生成配置");
   assert.equal(element("#publish").disabled, true);
 });
 
@@ -1025,10 +1072,10 @@ test("legacy subscriptions without source enter explicit source-entry mode, neve
   });
   await element("#my-subscriptions").onclick();
   assert.match(
-    element("#subscription-list").children[0].textContent,
+    collectText(element("#subscription-list").children[0]),
     /未保存源文件/,
   );
-  await element("#edit-subscription").onclick();
+  await cardAction(element("#subscription-list").children[0], "edit").onclick();
   assert.equal(element("#file-values").value, "");
   assert.equal(element("#editing-name").textContent, "旧配置");
   assert.match(element("#status").textContent, /不能由成品配置反推/);
@@ -1051,7 +1098,7 @@ test("late source loads cannot overwrite a newer generation", async () => {
             url === "/api/subscriptions" ? { subscriptions: [row] } : {},
         };
   await element("#my-subscriptions").onclick();
-  const editing = element("#edit-subscription").onclick();
+  const editing = cardAction(element("#subscription-list").children[0], "edit").onclick();
   context.fetch = async () => ({
     ok: true,
     json: async () => ({ config: "new preview", source: "port: 7888" }),
@@ -1065,6 +1112,104 @@ test("late source loads cannot overwrite a newer generation", async () => {
   assert.equal(element("#result-config").value, "new preview");
   assert.notEqual(element("#file-values").value, "stale source");
   assert.equal(element("#publish").textContent, "发布订阅");
+});
+
+test("card manager supports search, inline rename, direct copy and one-step save with Ctrl+S", async () => {
+  const { context, element } = page(false);
+  const rows = [
+    { id: "sub1", name: "家里电脑", url: "https://example.com/s/1", updated_at: "2025-12-10T07:45:00Z", has_source: true },
+    { id: "sub2", name: "手机日常", url: "https://example.com/s/2", updated_at: "2025-12-11T08:00:00Z", has_source: true },
+  ];
+  const calls = [];
+  let copiedText = "";
+  context.navigator.clipboard = { writeText: async (text) => { copiedText = text; } };
+  context.fetch = async (url, options = {}) => {
+    const body = options.body && JSON.parse(options.body);
+    calls.push([url, options.method || "GET", body]);
+    if (url === "/api/identity") return { ok: true, json: async () => ({}) };
+    if (url === "/api/subscriptions" && options.method === "GET")
+      return { ok: true, json: async () => ({ subscriptions: rows.map((r) => ({ ...r })) }) };
+    if (url === "/api/subscriptions/sub1" && options.method === "PATCH") {
+      rows[0].name = body.name;
+      return { ok: true, json: async () => ({ ...rows[0] }) };
+    }
+    if (url === "/api/subscriptions/sub1/source")
+      return { ok: true, json: async () => ({ id: "sub1", name: rows[0].name, source: "port: 7890\n" }) };
+    if (url === "/api/generate")
+      return { ok: true, json: async () => ({ config: "generated-yaml", source: body.values }) };
+    if (url === "/api/subscriptions/sub1" && options.method === "PUT")
+      return { ok: true, json: async () => ({ ...rows[0], name: body.name }) };
+    return { ok: true, json: async () => ({}) };
+  };
+
+  // Top-level button opens subscription manager and shows count badge.
+  await element("#top-subscriptions").onclick();
+  assert.equal(element("#subscription-dialog").open, true);
+  assert.equal(element("#subscription-search-bar").hidden, false);
+  assert.equal(element("#subscription-list").children.length, 2);
+
+  // Search filters cards live.
+  element("#subscription-search").value = "手机";
+  element("#subscription-search").oninput();
+  assert.equal(element("#subscription-list").children.length, 1);
+  assert.match(collectText(element("#subscription-list").children[0]), /手机日常/);
+
+  // Clear search and test direct card copy.
+  element("#subscription-search").value = "";
+  element("#subscription-search").oninput();
+  await cardAction(element("#subscription-list").children[0], "copy").onclick();
+  assert.equal(copiedText, "https://example.com/s/1");
+
+  // Inline rename updates without browser prompt().
+  cardAction(element("#subscription-list").children[0], "rename").onclick();
+  const renameInput = findNode(element("#subscription-list").children[0], (n) => n.tagName === "INPUT" && n.type === "text");
+  assert.ok(renameInput, "inline rename input rendered");
+  renameInput.value = "家里台式机";
+  await cardAction(element("#subscription-list").children[0], "rename-save").onclick();
+  assert.equal(rows[0].name, "家里台式机");
+  assert.match(collectText(element("#subscription-list").children[0]), /家里台式机/);
+
+  // Edit clean editor requires no confirm dialog; switches to YAML mode and shows editing banner.
+  let confirms = 0;
+  context.confirm = () => { confirms++; return true; };
+  await cardAction(element("#subscription-list").children[0], "edit").onclick();
+  assert.equal(confirms, 0);
+  assert.equal(element("#editing-name").textContent, "家里台式机");
+  assert.equal(element("#editing-copy-url").hidden, false);
+
+  // Switching to form mode while editing shows warning banner; back-to-yaml restores YAML mode.
+  element("#form-mode").onclick();
+  assert.equal(element("#editing-mode-warning").hidden, false);
+  element("#back-to-yaml").onclick();
+  assert.equal(element("#editing-mode-warning").hidden, true);
+
+  // Direct copy from editing banner works.
+  copiedText = "";
+  await element("#editing-copy-url").onclick();
+  assert.equal(copiedText, "https://example.com/s/1");
+
+  // Edit YAML and trigger one-step Ctrl+S save & update.
+  element("#file-values").value = "port: 7891\n";
+  element("#file-values").oninput();
+  assert.equal(element("#editing-dirty").hidden, false);
+  let prevented = false;
+  await context.document.listeners.keydown[0]({ ctrlKey: true, key: "s", preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(element("#editing-dirty").hidden, true);
+  assert.equal(element("#save-feedback").hidden, false);
+  assert.match(element("#save-feedback-text").textContent, /家里台式机/);
+  assert.deepEqual(
+    calls.find(([url, method]) => url === "/api/subscriptions/sub1" && method === "PUT"),
+    ["/api/subscriptions/sub1", "PUT", { config: "generated-yaml", source: "port: 7891\n", name: "家里台式机" }],
+  );
+
+  // Re-opening subscription manager shows "编辑中" and "继续编辑" without reloading.
+  await element("#editing-switch").onclick();
+  const activeCard = element("#subscription-list").children[0];
+  assert.match(collectText(activeCard), /编辑中/);
+  assert.equal(cardAction(activeCard, "edit").textContent, "继续编辑");
+  cardAction(activeCard, "edit").onclick();
+  assert.equal(element("#subscription-dialog").open, false);
 });
 
 test("IP4P is an opt-in checkbox with a core compatibility notice", () => {
