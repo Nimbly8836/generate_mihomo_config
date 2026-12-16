@@ -924,7 +924,18 @@
         }
       }
     };
-    download.onclick = () => { const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([config], {type: 'application/yaml'})); link.download = 'config.yaml'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000); };
+    function downloadFilename(name) {
+      const cleaned = String(name || '').replace(/[/\\:*?"<>|\x00-\x1f\x7f]+/g, '-').trim().replace(/^[.\s-]+|[.\s-]+$/g, '');
+      if (!cleaned) return 'config.yaml';
+      return /\.(?:ya?ml)$/i.test(cleaned) ? cleaned : `${cleaned}.yaml`;
+    }
+    download.onclick = () => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([config], {type: 'application/yaml'}));
+      link.download = downloadFilename(publishName.value || generatedTarget?.name || editingSubscription?.name);
+      link.click();
+      if (typeof setTimeout === 'function') setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
     document.querySelector('#close-result').onclick = () => resultDialog.close();
     resultDialog.onclose = () => generate.focus();
     async function copyPreview(textarea, feedback, button, dialog) {

@@ -305,6 +305,40 @@ test("IP4P lives only in the collapsed advanced settings", () => {
   assert.equal((html.match(/name="ip4p"/g) || []).length, 1);
 });
 
+test("download uses the configured subscription name and sanitizes unsafe characters", async () => {
+  const { context, element } = page(false);
+  const createdLinks = [];
+  const origCreate = context.document.createElement;
+  context.document.createElement = (tag) => {
+    const node = origCreate(tag);
+    if (tag === "a") {
+      node.click = () => { node.clicked = true; };
+      createdLinks.push(node);
+    }
+    return node;
+  };
+  context.Blob = class Blob { constructor(parts) { this.parts = parts; } };
+  context.URL = Object.assign(URL, { createObjectURL: () => "blob:test", revokeObjectURL: () => {} });
+  await element("#form").onsubmit({ preventDefault() {} });
+
+  element("#publish-name").value = "家里电脑";
+  element("#download").onclick();
+  assert.equal(createdLinks.at(-1).download, "家里电脑.yaml");
+  assert.equal(createdLinks.at(-1).clicked, true);
+
+  element("#publish-name").value = "office.yml";
+  element("#download").onclick();
+  assert.equal(createdLinks.at(-1).download, "office.yml");
+
+  element("#publish-name").value = 'a/b:"c"*?';
+  element("#download").onclick();
+  assert.equal(createdLinks.at(-1).download, "a-b-c.yaml");
+
+  element("#publish-name").value = "   ";
+  element("#download").onclick();
+  assert.equal(createdLinks.at(-1).download, "config.yaml");
+});
+
 test("download is only offered in the result dialog with a concise label", () => {
   const form = html.match(/<form id="form"[\s\S]*?<\/form>/)[0];
   const dialog = html.match(/<dialog id="result-dialog"[\s\S]*?<\/dialog>/)[0];

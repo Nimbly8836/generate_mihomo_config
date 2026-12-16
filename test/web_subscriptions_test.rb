@@ -383,6 +383,31 @@ class WebSubscriptionsTest < Minitest::Test
     end
   end
 
+  def test_subscription_download_uses_configured_name_and_updates_on_rename
+    browser, = identity
+    created = request('POST', '/api/subscriptions', { name: '家里电脑', config: CONFIG }, cookie: browser)
+    assert_equal '201', created.code
+    row = json(created)
+    response = read_url(row['url'])
+    assert_equal '200', response.code
+    assert_equal CONFIG, response.body
+    assert_equal %(attachment; filename="config.yaml"; filename*=UTF-8''%E5%AE%B6%E9%87%8C%E7%94%B5%E8%84%91.yaml),
+                 response['content-disposition']
+
+    renamed = request('PATCH', "/api/subscriptions/#{row['id']}", { name: 'home-pc' }, cookie: browser)
+    assert_equal '200', renamed.code
+    assert_equal %(attachment; filename="home-pc.yaml"; filename*=UTF-8''home-pc.yaml),
+                 read_url(row['url'])['content-disposition']
+
+    request('PATCH', "/api/subscriptions/#{row['id']}", { name: 'office.yml' }, cookie: browser)
+    assert_equal %(attachment; filename="office.yml"; filename*=UTF-8''office.yml),
+                 read_url(row['url'])['content-disposition']
+
+    request('PATCH', "/api/subscriptions/#{row['id']}", { name: 'a/b:"c"*?' }, cookie: browser)
+    disposition = read_url(row['url'])['content-disposition']
+    assert_equal %(attachment; filename="a-b-c.yaml"; filename*=UTF-8''a-b-c.yaml), disposition
+  end
+
   def test_legacy_transient_cache_is_bounded_and_apis_still_work
     ids = 33.times.map do
       response = request('POST', '/api/v1/configs', { values: { proxy_providers: [], local_proxies: [] } })

@@ -51,6 +51,26 @@ def http_response(status, type, body, extra_headers = {})
   "HTTP/1.1 #{status} #{reason}\r\nContent-Type: #{type}\r\n#{headers}Content-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}"
 end
 
+def subscription_filename(name)
+  raw = name.to_s.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '')
+  cleaned = raw.gsub(%r{[/\\:*?"<>|\x00-\x1f\x7f]+}, '-').strip.gsub(/\A[.\s-]+|[.\s-]+\z/, '')
+  return 'config.yaml' if cleaned.empty?
+
+  cleaned.match?(/\.(?:ya?ml)\z/i) ? cleaned : "#{cleaned}.yaml"
+end
+
+def content_disposition(name)
+  filename = subscription_filename(name)
+  ext = File.extname(filename)
+  stem = filename.delete_suffix(ext).gsub(/[^A-Za-z0-9._ -]/, '').strip.gsub(/\A[.\s-]+|[.\s-]+\z/, '')
+  ascii = stem.match?(/[A-Za-z0-9]/) ? "#{stem}#{ext}" : 'config.yaml'
+  encoded = filename.bytes.map do |byte|
+    char = byte.chr
+    char.match?(/\A[A-Za-z0-9._-]\z/) ? char : format('%%%02X', byte)
+  end.join
+  %(attachment; filename="#{ascii}"; filename*=UTF-8''#{encoded})
+end
+
 def generate_config(values)
   values_yaml = if values.is_a?(Hash)
                   Psych.dump(values)
@@ -147,8 +167,9 @@ loop do
                  row = subscriptions.change(session, action, match[1], input['config'], name: input['name'], source: input['source'])
                  json_response.call(200, action == :delete ? row : public_summary.call(row))
                elsif method == 'GET' && (match = %r{\A/s/([a-f0-9]{64})\z}.match(path))
-                 http_response(200, 'application/yaml; charset=utf-8', subscriptions.read(match[1]),
-                               'Content-Disposition' => 'attachment; filename="config.yaml"')
+                 downloaded = subscriptions.read_download(match[1])
+                 http_response(200, 'application/yaml; charset=utf-8', downloaded.fetch('config'),
+                               'Content-Disposition' => content_disposition(downloaded['name']))
                elsif method == 'GET' && path == '/'
                  http_response(200, 'text/html; charset=utf-8', File.read(File.join(WEB_ROOT, 'index.html')))
                elsif method == 'GET' && PUBLIC_FILES.key?(path)

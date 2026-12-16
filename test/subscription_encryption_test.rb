@@ -114,21 +114,29 @@ class SubscriptionEncryptionTest < Minitest::Test
   end
 
   def test_ciphertext_tampering_fails_closed_and_does_not_echo_secrets
-    %w[config public_key private_data source].each do |column|
+    %w[config public_key public_meta private_data source].each do |column|
       before = encrypted_row
       mutate('subscriptions', column, corrupt(before[column]), 'id', @row['id'])
       error = assert_raises(WebError) do
         case column
-        when 'public_key', 'config' then @store.read(@row['token'])
+        when 'public_key', 'public_meta', 'config' then @store.read(@row['token'])
         when 'source' then @store.source(@session, @row['id'])
         else @store.list(@session)
         end
       end
       assert_equal 503, error.status
-      [SOURCE, CONFIG, @session, @row['token']].each { |secret| refute_includes error.message, secret }
+      [SOURCE, CONFIG, NAME, @session, @row['token']].each { |secret| refute_includes error.message, secret }
       mutate('subscriptions', column, before[column], 'id', @row['id'])
     end
-    assert_equal CONFIG, @store.read(@row['token'])
+    assert_equal({ 'config' => CONFIG, 'name' => NAME }, @store.read_download(@row['token']))
+  end
+
+  def test_public_meta_tracks_rename_and_legacy_rows_without_public_meta_fall_back_safely
+    assert_equal({ 'config' => CONFIG, 'name' => NAME }, @store.read_download(@row['token']))
+    @store.change(@session, :rename, @row['id'], name: '新设备名')
+    assert_equal({ 'config' => CONFIG, 'name' => '新设备名' }, @store.read_download(@row['token']))
+    mutate('subscriptions', 'public_meta', nil, 'id', @row['id'])
+    assert_equal({ 'config' => CONFIG, 'name' => nil }, @store.read_download(@row['token']))
   end
 
   def test_source_presence_is_authenticated_not_just_its_ciphertext

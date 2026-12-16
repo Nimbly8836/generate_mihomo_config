@@ -54,7 +54,10 @@ class SubscriptionStore
 
       if File.exist?(@path)
         File.chmod(0o600, @path)
-        open_database(@path) { |db| verify_database(db) }
+        open_database(@path) do |db|
+          verify_database(db)
+          ensure_public_meta_column(db)
+        end
         mark_initialized(lock) if marker.empty?
       else
         raise 'missing initialized database' unless marker.empty?
@@ -240,14 +243,20 @@ class SubscriptionStore
   end
 
   def read(token)
+    read_download(token).fetch('config')
+  end
+
+  def read_download(token)
     raise WebError.new(404, '订阅不存在') unless token.is_a?(String) && token.match?(TOKEN)
 
     transaction do |db|
-      row = db.get_first_row('SELECT id, owner, public_key, config FROM subscriptions WHERE token_hash = ?', [digest(token)])
+      row = db.get_first_row('SELECT id, owner, public_key, public_meta, config FROM subscriptions WHERE token_hash = ?', [digest(token)])
       raise WebError.new(404, '订阅不存在') unless row
 
       key = SubscriptionCrypto.unwrap(token, row['public_key'], "public:#{row['owner']}:#{row['id']}:#{digest(token)}")
-      SubscriptionCrypto.text(key, row['config'], "config:#{row['owner']}:#{row['id']}")
+      config = SubscriptionCrypto.text(key, row['config'], "config:#{row['owner']}:#{row['id']}")
+      name = public_meta_name(key, row)
+      { 'config' => config, 'name' => name }
     end
   end
 
@@ -330,6 +339,26 @@ class SubscriptionStore
                [access.id, row['recovery_hash'], row['recovery_key'], row_bytes(access.id, row)])
   end
 
+  def ensure_public_meta_column(db)
+    return if db.table_info('subscriptions').any? { |column| column['name'] == 'public_meta' }
+
+    db.transaction(:immediate) do
+      verify_version(db)
+      db.execute('ALTER TABLE subscriptions ADD COLUMN public_meta TEXT CHECK (public_meta IS NULL OR length(public_meta) BETWEEN 1 AND 1024)')
+    end
+  end
+
+  def public_meta_name(key, row)
+    return nil unless row['public_meta']
+
+    meta = JSON.parse(SubscriptionCrypto.text(key, row['public_meta'], "public_meta:#{row['owner']}:#{row['id']}"))
+    raise SubscriptionCrypto::Error, 'invalid public metadata' unless meta.is_a?(Hash) && meta['name'].is_a?(String)
+
+    meta['name']
+  rescue JSON::ParserError
+    raise SubscriptionCrypto::Error, 'invalid public metadata'
+  end
+
   def private_data(access, row)
     data = JSON.parse(SubscriptionCrypto.text(access.key, row['private_data'], "private:#{access.id}:#{row['id']}"))
     present = row.key?('has_source') ? row['has_source'] == 1 : !row['source'].nil?
@@ -351,13 +380,14 @@ class SubscriptionStore
       'owner' => access.id, 'token_hash' => digest(row['token']), 'updated_at' => row['updated_at'],
       'private_data' => SubscriptionCrypto.seal(access.key, JSON.generate(data), "private:#{access.id}:#{id}"),
       'public_key' => SubscriptionCrypto.wrap(row['token'], key, "public:#{access.id}:#{id}:#{digest(row['token'])}"),
+      'public_meta' => SubscriptionCrypto.seal(key, JSON.generate('name' => row['name']), "public_meta:#{access.id}:#{id}"),
       'config' => SubscriptionCrypto.seal(key, row['config'], "config:#{access.id}:#{id}"),
       'source' => row['source'] && SubscriptionCrypto.seal(access.key, row['source'], "source:#{access.id}:#{id}")
     }
-    columns = %w[owner token_hash updated_at private_data public_key config source]
+    columns = %w[owner token_hash updated_at private_data public_key public_meta config source]
     values = columns.map { |column| encrypted[column] } + [row_bytes(id, encrypted)]
     if create
-      db.execute("INSERT INTO subscriptions (#{columns.join(', ')}, storage_bytes, id) VALUES (#{(['?'] * 9).join(', ')})", values + [id])
+      db.execute("INSERT INTO subscriptions (#{columns.join(', ')}, storage_bytes, id) VALUES (#{(['?'] * (columns.size + 2)).join(', ')})", values + [id])
     else
       db.execute("UPDATE subscriptions SET #{columns.map { |column| "#{column} = ?" }.join(', ')}, storage_bytes = ? WHERE id = ? AND owner = ?", values + [id, access.id])
     end
@@ -413,6 +443,7 @@ class SubscriptionStore
         token_hash TEXT NOT NULL UNIQUE CHECK (#{hex % %w[token_hash token_hash]}),
         private_data TEXT NOT NULL CHECK (length(private_data) BETWEEN 1 AND 2048),
         public_key TEXT NOT NULL CHECK (length(public_key) BETWEEN 1 AND 256),
+        public_meta TEXT CHECK (public_meta IS NULL OR length(public_meta) BETWEEN 1 AND 1024),
         config TEXT NOT NULL CHECK (length(CAST(config AS BLOB)) BETWEEN 1 AND #{MAX_ENVELOPE}),
         source TEXT CHECK (source IS NULL OR length(CAST(source AS BLOB)) BETWEEN 1 AND #{MAX_ENVELOPE}),
         updated_at TEXT NOT NULL,
