@@ -1264,6 +1264,43 @@ test("DNS splitting defaults on in the advanced form and can be explicitly disab
   }
 });
 
+test("DNS mode selector lives in advanced settings, defaults to default, and supports doh_ip and system", async () => {
+  const advanced = html.slice(html.indexOf('<details id="advanced-settings"'), html.indexOf('<div id="file-editor"'));
+  assert.match(advanced, /<select name="dns_mode"/);
+  assert.match(advanced, /<option value="default">/);
+  assert.match(advanced, /<option value="doh_ip">/);
+  assert.match(advanced, /<option value="system">/);
+
+  const def = page(false);
+  await def.element('#form').onsubmit({ preventDefault() {} });
+  assert.equal(def.requests[0].values.dns_mode, undefined);
+
+  const dohIp = page(false, { dns_mode: 'doh_ip', ai_ipv4_only: 'on' });
+  await dohIp.element('#form').onsubmit({ preventDefault() {} });
+  assert.equal(dohIp.requests[0].values.dns_mode, 'doh_ip');
+  const dohIpConfig = renderConfig(dohIp.requests[0].values);
+  assert.deepEqual(dohIpConfig.dns['default-nameserver'], ['https://1.12.12.12/dns-query', 'https://223.5.5.5/dns-query']);
+  assert.deepEqual(dohIpConfig.dns['proxy-server-nameserver'], ['https://1.12.12.12/dns-query#DIRECT', 'https://223.5.5.5/dns-query#DIRECT']);
+  assert.deepEqual(dohIpConfig.dns.nameserver, ['https://1.1.1.1/dns-query#proxy', 'https://8.8.8.8/dns-query#proxy']);
+
+  const sys = page(false, { dns_mode: 'system' });
+  await sys.element('#form').onsubmit({ preventDefault() {} });
+  assert.equal(sys.requests[0].values.dns_mode, 'system');
+  const sysConfig = renderConfig(sys.requests[0].values);
+  assert.deepEqual(sysConfig.dns['default-nameserver'], ['system']);
+  assert.deepEqual(sysConfig.dns['proxy-server-nameserver'], ['system']);
+  assert.deepEqual(sysConfig.dns['direct-nameserver'], ['system']);
+  assert.deepEqual(sysConfig.dns['nameserver-policy']['rule-set:cn'], ['system']);
+  assert.deepEqual(sysConfig.dns.nameserver, ['https://1.1.1.1/dns-query#proxy', 'https://8.8.8.8/dns-query#proxy']);
+
+  const yamlMode = page(false, { dns_mode: 'system' });
+  const yaml = 'dns_mode: doh_ip\n';
+  yamlMode.element('#file-values').value = yaml;
+  yamlMode.element('#file-mode').onclick();
+  await yamlMode.element('#form').onsubmit({ preventDefault() {} });
+  assert.equal(yamlMode.requests[0].values, yaml);
+});
+
 test("IPv6 is an opt-in advanced setting and enables all relevant Mihomo layers", async () => {
   const { element, requests } = page(false, { enable_ipv6: "on" });
   await element("#form").onsubmit({ preventDefault() {} });

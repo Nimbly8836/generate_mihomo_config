@@ -236,6 +236,31 @@ class WebSmokeTest < Minitest::Test
     end
   end
 
+  def test_dns_mode_doh_ip_and_system_via_generate_api
+    {
+      'doh_ip' => {
+        default_ns: ['https://1.12.12.12/dns-query', 'https://223.5.5.5/dns-query'],
+        domestic: ['https://1.12.12.12/dns-query#DIRECT', 'https://223.5.5.5/dns-query#DIRECT']
+      },
+      'system' => {
+        default_ns: ['system'],
+        domestic: ['system']
+      }
+    }.each do |mode, expected|
+      response = request('/api/generate', 'values' => { 'dns_mode' => mode, 'web_secret' => 'test-only' })
+      assert_equal '200', response.code
+      dns = Psych.safe_load(JSON.parse(response.body).fetch('config'), aliases: true).fetch('dns')
+      assert_equal expected[:default_ns], dns.fetch('default-nameserver')
+      assert_equal expected[:domestic], dns.fetch('proxy-server-nameserver')
+      assert_equal expected[:domestic], dns.fetch('direct-nameserver')
+      assert_equal expected[:domestic], dns.fetch('nameserver-policy').fetch('rule-set:cn')
+      assert_equal ['https://1.1.1.1/dns-query#proxy', 'https://8.8.8.8/dns-query#proxy'], dns.fetch('nameserver')
+    end
+
+    invalid = request('/api/generate', 'values' => { 'dns_mode' => 'bad', 'web_secret' => 'test-only' })
+    assert_equal '422', invalid.code
+  end
+
   def test_ai_ipv4_dns_preserves_ipv6_via_generate_api
     values = { 'ai_ipv4_only' => true, 'web_secret' => 'test-only',
                'config_overrides' => { 'ipv6' => true, 'dns' => { 'ipv6' => true } } }

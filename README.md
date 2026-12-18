@@ -87,6 +87,31 @@ python3 script/check_dns_split_runtime.py
 
 脚本检查国内/国外/AI 的实际解析路径、真实 HTTP 代理 CONNECT、节点启动解析、私有域名空答案与自定义内网 DNS、以及代理失败时不回落国内 DNS。公网 DoH 可达性和系统 TUN 接管需在实际环境另行验证；本次运行核心版本为 Mihomo 1.19.34。
 
+### DNS 被阻断环境兼容（`dns_mode`）
+
+部分企业内网、校园网、酒店或严格防火墙会阻断外部明文 DNS（如 `223.5.5.5:53`、`119.29.29.29:53`），甚至连公共 DoH（`223.5.5.5:443`、`doh.pub`、`dns.alidns.com`）一并阻断，导致默认配置中依赖 `default-nameserver` 启动解析的域名型 DoH 全部超时。
+
+可在 `values.yaml` 中设置 `dns_mode`（或在 Web“高级配置 → 网络与防泄露”中选择 **DNS 上游模式**），支持三种模式（默认 `default`）：
+
+| `dns_mode` | 适用场景 | `default-nameserver` | 直连 / 节点 / 国内 DNS | 代理 / AI DNS |
+| --- | --- | --- | --- | --- |
+| `default`（默认） | 普通网络 | `223.5.5.5` / `119.29.29.29` | `doh.pub` / `dns.alidns.com`（`#DIRECT`） | `1.1.1.1` / `dns.google`（`#proxy` 或 `#ai`） |
+| `doh_ip` | 仅阻断 53 端口（UDP/TCP 53 不可达，443 HTTPS 正常） | `https://1.12.12.12/dns-query` / `https://223.5.5.5/dns-query` | `https://1.12.12.12/dns-query#DIRECT` / `https://223.5.5.5/dns-query#DIRECT` | `https://1.1.1.1/dns-query` / `https://8.8.8.8/dns-query`（`#proxy` 或 `#ai`） |
+| `system` | 阻断所有外部公网 DNS（53 与 443 均不可达），仅放行当前网络的 DHCP / 系统 DNS | `system` | `system` | `https://1.1.1.1/dns-query` / `https://8.8.8.8/dns-query`（`#proxy` 或 `#ai`） |
+
+```yaml
+# 仅封锁 53 端口时：全链路改用纯 IP DoH，不发明文 53，也不依赖域名引导
+dns_mode: doh_ip
+
+# 封锁所有外部公共 DNS（包括 223.5.5.5 的 53/443）时：直连与引导走系统/DHCP DNS
+# dns_mode: system
+```
+
+说明与边界：
+- `doh_ip` 和 `system` 下，代理侧（`nameserver` 与 `ai_ipv4_only` 策略）均改用纯 IP DoH（`1.1.1.1` / `8.8.8.8`），不依赖 `default-nameserver` 解析 `dns.google`，经代理隧道直出，避免本地防火墙拦截。
+- `dns_mode` 可与 `dns_split_cn_foreign`（开/关）和 `ai_ipv4_only` 自由组合；关闭分流（`dns_split_cn_foreign: false`）时，主 `nameserver` 同样跟随对应模式的国内/本地解析器。
+- `system` 模式依赖操作系统/DHCP 提供的本地 DNS；在部分 Linux `systemd-resolved`（`/etc/resolv.conf` 指向 `127.0.0.53`）搭配 TUN 的环境下可能出现读取失败或回环。遇到此类情况时，请通过 `config_overrides.dns` 显式指定实际网关/内网 DNS IP（如 `192.168.1.1`）。私有域名保护（`rule-set:private: ["rcode://success"]`）在三种模式下均保持一致，如需解析内网域名同样在 `config_overrides.dns.nameserver-policy` 中补充。
+
 ### 保留 IPv6，仅让 AI 域名解析 IPv4
 
 “高级配置 → 实验功能”新增 **AI 域名仅解析 IPv4**（默认关闭），可以和“启用 IPv6”同时勾选。YAML 写法如下，已有 `config_overrides` 时合并字段，不要重复键：
@@ -373,7 +398,7 @@ curl -OJ http://127.0.0.1:4567/api/v1/configs/<id>/download
 兼容旧客户端：创建/更新仍接受仅 `{config}`，未提供名称时创建为“未命名配置”、更新保留原名；未提供源文件的更新会清除旧源文件，避免与新成品错配。源文件必须是 YAML 根映射；失败更新不会替换原源文件或成品。
 管理 API 接收已渲染快照，不重新调用生成器；校验 YAML 根映射含 `proxy-groups` / `rules` 数组，不保证任意手工上传配置的 Mihomo 运行有效性。正常锚点、别名值和合并可用；拒绝复杂/别名映射键、循环/前向别名、超过 64 层的语法树或展开后超过 100000 个节点的别名图，防止小文件消耗过量校验资源。
 
-缺少 `port`、`web_port`、`tun_device`、`dns_split_cn_foreign`、`group_mode` 或 `web_secret` 时会自动补默认值。
+缺少 `port`、`web_port`、`tun_device`、`dns_mode`、`dns_split_cn_foreign`、`group_mode` 或 `web_secret` 时会自动补默认值。
 
 ## 主要配置
 

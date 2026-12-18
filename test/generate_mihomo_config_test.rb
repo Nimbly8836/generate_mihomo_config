@@ -1264,6 +1264,94 @@ class GenerateMihomoConfigTest < Minitest::Test
     end
   end
 
+  def test_dns_mode_doh_ip_and_system_across_split_and_ai_modes
+    ai_key = 'rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain'
+
+    with_generated_config(provider_present_values.merge('dns_mode' => 'default')) do |config, _path|
+      dns = config.fetch('dns')
+      assert_equal %w[223.5.5.5 119.29.29.29], dns.fetch('default-nameserver')
+      assert_equal ['https://doh.pub/dns-query#DIRECT', 'https://dns.alidns.com/dns-query#DIRECT'],
+                   dns.fetch('proxy-server-nameserver')
+      assert_equal ['https://1.1.1.1/dns-query#proxy', 'https://dns.google/dns-query#proxy'],
+                   dns.fetch('nameserver')
+    end
+
+    [true, false].each do |split|
+      [true, false].each do |ai|
+        with_generated_config(provider_present_values.merge(
+          'dns_mode' => 'doh_ip', 'dns_split_cn_foreign' => split, 'ai_ipv4_only' => ai
+        )) do |config, path|
+          dns = config.fetch('dns')
+          policy = dns.fetch('nameserver-policy')
+          expected_domestic = ['https://1.12.12.12/dns-query#DIRECT', 'https://223.5.5.5/dns-query#DIRECT']
+          expected_foreign = ['https://1.1.1.1/dns-query#proxy', 'https://8.8.8.8/dns-query#proxy']
+          assert_equal ['https://1.12.12.12/dns-query', 'https://223.5.5.5/dns-query'], dns.fetch('default-nameserver')
+          assert_equal expected_domestic, dns.fetch('proxy-server-nameserver')
+          assert_equal expected_domestic, dns.fetch('direct-nameserver')
+          assert_equal(split ? expected_foreign : expected_domestic, dns.fetch('nameserver'))
+          assert_equal ['rcode://success'], policy.fetch('rule-set:private')
+          if split
+            assert_equal expected_domestic, policy.fetch('rule-set:cn')
+          else
+            refute policy.key?('rule-set:cn')
+          end
+          if ai
+            expected_ai = [
+              'https://1.1.1.1/dns-query#ai&disable-ipv6=true&disable-qtype-65=true',
+              'https://8.8.8.8/dns-query#ai&disable-ipv6=true&disable-qtype-65=true'
+            ]
+            assert_equal expected_ai, policy.fetch(ai_key)
+          else
+            refute policy.key?(ai_key)
+          end
+          assert_mihomo_valid(path) if mihomo_available?
+        end
+
+        with_generated_config(provider_present_values.merge(
+          'dns_mode' => 'system', 'dns_split_cn_foreign' => split, 'ai_ipv4_only' => ai
+        )) do |config, path|
+          dns = config.fetch('dns')
+          policy = dns.fetch('nameserver-policy')
+          expected_foreign = ['https://1.1.1.1/dns-query#proxy', 'https://8.8.8.8/dns-query#proxy']
+          assert_equal ['system'], dns.fetch('default-nameserver')
+          assert_equal ['system'], dns.fetch('proxy-server-nameserver')
+          assert_equal ['system'], dns.fetch('direct-nameserver')
+          assert_equal(split ? expected_foreign : ['system'], dns.fetch('nameserver'))
+          assert_equal ['rcode://success'], policy.fetch('rule-set:private')
+          if split
+            assert_equal ['system'], policy.fetch('rule-set:cn')
+          else
+            refute policy.key?('rule-set:cn')
+          end
+          if ai
+            expected_ai = [
+              'https://1.1.1.1/dns-query#ai&disable-ipv6=true&disable-qtype-65=true',
+              'https://8.8.8.8/dns-query#ai&disable-ipv6=true&disable-qtype-65=true'
+            ]
+            assert_equal expected_ai, policy.fetch(ai_key)
+          else
+            refute policy.key?(ai_key)
+          end
+          assert_mihomo_valid(path) if mihomo_available?
+        end
+      end
+    end
+  end
+
+  def test_dns_mode_rejects_invalid_values_without_overwriting_output
+    ['doh-ip', 'unknown', 123, true, [], {}].each do |value|
+      Dir.mktmpdir('invalid-dns-mode') do |dir|
+        input, output = File.join(dir, 'values.yaml'), File.join(dir, 'config.yaml')
+        File.write(input, YAML.dump('dns_mode' => value))
+        File.write(output, 'keep-existing')
+        _stdout, stderr, status = Open3.capture3(RbConfig.ruby, GENERATOR, '-v', input, '-t', TEMPLATE, '-o', output)
+        refute status.success?
+        assert_includes stderr, 'Invalid dns_mode: must be one of default, doh_ip, system'
+        assert_equal 'keep-existing', File.read(output)
+      end
+    end
+  end
+
   def test_sniffer_enables_quic_and_pure_ip_sniffing_and_ai_rules_cover_gemini_gaps
     %w[simple detailed].each do |mode|
       with_generated_config(empty_provider_values([]).merge('group_mode' => mode)) do |config, output_path|

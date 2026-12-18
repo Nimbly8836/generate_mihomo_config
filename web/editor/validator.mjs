@@ -18,7 +18,7 @@ const BUILTIN_RULE_PROVIDER_NAMES = new Set([
 ]);
 
 const VALUES_TOP_KEYS = new Set([
-  'port', 'web_port', 'tun_device', 'dns_split_cn_foreign', 'ai_ipv4_only',
+  'port', 'web_port', 'tun_device', 'dns_mode', 'dns_split_cn_foreign', 'ai_ipv4_only',
   'group_mode', 'group-mode', 'web_secret', 'external_ui', 'external-ui',
   'external_ui_url', 'external-ui-url', 'proxy_providers', 'group_providers',
   'local_proxies', 'local_proxy_groups', 'failover', 'wireguard',
@@ -896,6 +896,21 @@ export function validateValuesYaml(text, mihomoSchema) {
       });
     }
   }
+  const dm = mapGet(root, 'dns_mode');
+  const dmVal = scalarText(dm);
+  if (dmVal && !['default', 'doh_ip', 'system'].includes(dmVal)) {
+    const suggestion = suggestKey(dmVal, ['default', 'doh_ip', 'system']);
+    diagnostics.push({
+      line: dm.value.line,
+      column: dm.value.column,
+      endColumn: dm.value.endColumn,
+      severity: 'error',
+      message: suggestion
+        ? `dns_mode 的值 "${dmVal}" 无效，是否想写 "${suggestion}"？（可选：default / doh_ip / system）`
+        : 'dns_mode 必须是 default、doh_ip 或 system'
+    });
+  }
+
   const ffm = mapGet(root, 'fake_ip_filter_mode');
   const ffmVal = scalarText(ffm);
   if (ffmVal && !['basic', 'compat'].includes(ffmVal)) {

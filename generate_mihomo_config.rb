@@ -15,6 +15,7 @@ DEFAULT_SCALARS = {
   'port' => 7890,
   'web_port' => 9090,
   'tun_device' => 'utun-mihomo',
+  'dns_mode' => 'default',
   'dns_split_cn_foreign' => true,
   'group_mode' => 'simple'
 }.freeze
@@ -144,6 +145,7 @@ class TemplateContext
   CUSTOM_RULE_PROVIDER_BEHAVIORS = %w[domain ipcidr classical].freeze
   CUSTOM_RULE_PROVIDER_FORMATS = %w[yaml text mrs].freeze
   VALID_GROUP_MODES = %w[simple detailed].freeze
+  VALID_DNS_MODES = %w[default doh_ip system].freeze
   SIMPLE_GROUP_NAMES = %w[ai game media chat dev cloud download adult china other].freeze
   ALWAYS_SERVICE_GROUP_NAMES = %w[apple apple_download bahamut].freeze
   DETAILED_GROUP_PARENTS = {
@@ -263,6 +265,7 @@ class TemplateContext
     end
     @url_test = DEFAULT_URL_TEST.merge((configured_url_test || {}).transform_keys(&:to_s))
     validate_group_mode!
+    validate_dns_mode!
     validate!
     merge_proxy_providers!
     ensure_rule_groups!
@@ -274,6 +277,48 @@ class TemplateContext
 
   def group_mode
     (@values['group_mode'] || @values['group-mode'] || 'simple').to_s
+  end
+
+  def dns_mode
+    value = @values.fetch('dns_mode', 'default')
+    return 'default' if blank_value?(value)
+
+    unless value.is_a?(String) && VALID_DNS_MODES.include?(value)
+      warn "Invalid dns_mode: must be one of #{VALID_DNS_MODES.join(', ')}"
+      exit 1
+    end
+    value
+  end
+
+  def dns_default_nameservers
+    case dns_mode
+    when 'doh_ip'
+      ['https://1.12.12.12/dns-query', 'https://223.5.5.5/dns-query']
+    when 'system'
+      ['system']
+    else
+      %w[223.5.5.5 119.29.29.29]
+    end
+  end
+
+  def dns_domestic_nameservers
+    case dns_mode
+    when 'doh_ip'
+      ['https://1.12.12.12/dns-query#DIRECT', 'https://223.5.5.5/dns-query#DIRECT']
+    when 'system'
+      ['system']
+    else
+      ['https://doh.pub/dns-query#DIRECT', 'https://dns.alidns.com/dns-query#DIRECT']
+    end
+  end
+
+  def dns_foreign_nameservers(suffix = 'proxy')
+    case dns_mode
+    when 'doh_ip', 'system'
+      ["https://1.1.1.1/dns-query##{suffix}", "https://8.8.8.8/dns-query##{suffix}"]
+    else
+      ["https://1.1.1.1/dns-query##{suffix}", "https://dns.google/dns-query##{suffix}"]
+    end
   end
 
   def dns_split_cn_foreign
@@ -473,6 +518,10 @@ class TemplateContext
   def yaml_scalar(value)
     dumped = Psych.dump(value)
     dumped.sub(/\A---\s*\n?/, '').sub(/\n\.\.\.\s*\z/, '').strip
+  end
+
+  def yaml_dns_entry(server)
+    server.include?('://') || server.include?('#') ? %("#{server}") : yaml_scalar(server)
   end
 
   def rules_for_group(name)
@@ -739,6 +788,10 @@ class TemplateContext
 
     warn "Invalid group_mode: must be one of #{VALID_GROUP_MODES.join(', ')}"
     exit 1
+  end
+
+  def validate_dns_mode!
+    dns_mode
   end
 
   def validate!

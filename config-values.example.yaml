@@ -5,6 +5,8 @@
 port: 7890
 web_port: 9090
 tun_device: utun-mihomo
+# DNS 上游模式：default（默认，明文 53 引导 + DoH）/ doh_ip（绕过 53 端口封锁，全程纯 IP DoH 走 443）/ system（绕过公网 DNS 全阻断，直连与引导走系统/DHCP DNS，代理侧走纯 IP DoH）。
+dns_mode: default
 # 默认开启：国内直连国内 DNS，其他域名经 proxy 查询国外 DNS；不使用 fallback 混合筛选。
 dns_split_cn_foreign: true
 # 可与 IPv6 同时开启：仅 AI 域名使用真实 IPv4，过滤 AAAA/HTTPS，普通域名不受影响。

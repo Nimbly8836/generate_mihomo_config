@@ -26,7 +26,8 @@ test('top-level values.yaml typos, misplaced Mihomo keys, and duplicate keys are
     'dns:',
     '  enable: true',
     'group_mode: detaled',
-    'fake_ip_filter_mode: basc'
+    'fake_ip_filter_mode: basc',
+    'dns_mode: doh-ip'
   ].join('\n');
   const diags = validateValuesYaml(yaml, mihomoSchema);
   assert.ok(diags.some(d => d.line === 1 && d.severity === 'error' && /是否想写 "port"/.test(d.message)));
@@ -34,6 +35,11 @@ test('top-level values.yaml typos, misplaced Mihomo keys, and duplicate keys are
   assert.ok(diags.some(d => d.line === 4 && d.severity === 'error' && /放到 config_overrides 下/.test(d.message)));
   assert.ok(diags.some(d => d.line === 6 && d.severity === 'error' && /是否想写 "detailed"/.test(d.message)));
   assert.ok(diags.some(d => d.line === 7 && d.severity === 'error' && /是否想写 "basic"/.test(d.message)));
+  assert.ok(diags.some(d => d.line === 8 && d.severity === 'error' && /是否想写 "doh_ip"/.test(d.message)));
+
+  for (const mode of ['default', 'doh_ip', 'system']) {
+    assert.deepEqual(validateValuesYaml(`dns_mode: ${mode}\n`, mihomoSchema), []);
+  }
 });
 
 test('config_overrides catches Mihomo key typos and invalid enums across sections', async () => {

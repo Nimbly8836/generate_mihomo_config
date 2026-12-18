@@ -64,6 +64,7 @@ const valuesSchema = {
     port: { type: 'integer', minimum: 1, maximum: 65535, description: '混合端口（HTTP / SOCKS5 共用）' },
     web_port: { type: 'integer', minimum: 1, maximum: 65535, description: 'Web 控制面板端口' },
     tun_device: { type: 'string', description: 'TUN 虚拟网卡名称' },
+    dns_mode: { enum: ['default', 'doh_ip', 'system'], default: 'default', description: 'DNS 上游模式：default（默认，223.5.5.5/119.29.29.29 引导 + 国内/国外 DoH）；doh_ip（绕过 53 端口封锁，全程使用纯 IP DoH 走 443 端口）；system（绕过全部公网 DNS 封锁，启动解析/节点域名/国内直连改用系统 DHCP DNS，国外与 AI 经代理走纯 IP DoH）。' },
     dns_split_cn_foreign: { type: 'boolean', default: true, description: '默认开启。国内域名直连国内 DNS，其余域名经 proxy 查询国外 DNS，无 fallback 混合筛选。私有域名默认空答案，内网 DNS 用 config_overrides.dns.nameserver-policy 指定。' },
     ai_ipv4_only: { type: 'boolean', default: false, description: 'AI 经 ai 策略组查询国外 DNS，过滤 AAAA/HTTPS 回应并排除 fake-IP，普通域名 IPv6 不变。不能控制代理服务器出站或阻止绕过 Mihomo。' },
     group_mode: { enum: ['simple', 'detailed'], description: '策略组粒度：simple（简洁）或 detailed（按服务细分）' },

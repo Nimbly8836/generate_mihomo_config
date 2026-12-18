@@ -313,6 +313,8 @@
       </section>
       <section id="experimental">
         <header class="section-header"><h2>网络与防泄露</h2></header>
+        <label>DNS 上游模式<select name="dns_mode" aria-label="DNS 上游模式" aria-describedby="dns-mode-hint"><option value="default">标准模式（默认：53 端口引导 + 国内/国外 DoH）</option><option value="doh_ip">绕过 53 端口封锁（纯 IP DoH，全程走 443 端口）</option><option value="system">绕过全部公网 DNS 封锁（本地系统 DNS + 代理纯 IP DoH）</option></select></label>
+        <p id="dns-mode-hint" class="hint">普通网络保持默认即可。若网络阻断 223.5.5.5:53 等明文 DNS 端口但 443 正常，选「绕过 53 端口封锁」；若连 223.5.5.5 的 443 / 公共 DoH 也全部阻断、只放行内网或 DHCP DNS，选「绕过全部公网 DNS 封锁」（部分 Linux systemd-resolved + TUN 环境若出现系统 DNS 回环，请在 YAML 的 config_overrides 中指定实际内网 DNS IP）。</p>
         <label class="checkbox"><input name="dns_split_cn_foreign" type="checkbox" checked aria-describedby="dns-split-hint">国内外智能 DNS 分流</label>
         <p id="dns-split-hint" class="hint">默认开启：国内网站直连国内解析更快，海外网站经代理防污染。一般保持开启即可。</p>
         <label class="checkbox"><input name="enable_ipv6" type="checkbox" aria-describedby="enable-ipv6-hint">启用 IPv6</label>
@@ -862,6 +864,9 @@
         group_providers: readGroupProviders(data),
         wireguard: readWireguard(data), custom_rule_providers: readRuleProviders(data, targets),
       };
+      const dnsMode = data.get('dns_mode') || 'default';
+      if (!['default', 'doh_ip', 'system'].includes(dnsMode)) throw new Error('DNS 上游模式无效');
+      if (dnsMode !== 'default') values.dns_mode = dnsMode;
       if (data.get('ai_ipv4_only') === 'on') values.ai_ipv4_only = true;
       if (data.get('failover_enabled') === 'on') {
         const primary = [...new Set(data.getAll('failover_primary'))], backup = [...new Set(data.getAll('failover_backup'))];

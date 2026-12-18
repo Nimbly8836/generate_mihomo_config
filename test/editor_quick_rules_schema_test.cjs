@@ -27,6 +27,13 @@ test('DNS splitting is a documented default-on boolean', () => {
   assert.match(schema.properties.dns_split_cn_foreign.description, /nameserver-policy/);
 });
 
+test('DNS mode is a documented enum supporting default, doh_ip and system', () => {
+  assert.deepEqual(schema.properties.dns_mode.enum, ['default', 'doh_ip', 'system']);
+  assert.equal(schema.properties.dns_mode.default, 'default');
+  assert.match(schema.properties.dns_mode.description, /doh_ip/);
+  assert.match(schema.properties.dns_mode.description, /system/);
+});
+
 // No validator dependency is added. These assertions inspect schema structure,
 // not arbitrary instance validity; the optional Ajv test below validates instances.
 test('all quick-rule sections reference the shared legacy/new union', () => {

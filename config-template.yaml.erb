@@ -121,31 +121,37 @@ dns:
   fake-ip-range6: fc00::/18
 
   # 只用于 DNS 上游域名的启动解析，不是普通网站的备用解析器。
+  # dns_mode=doh_ip 使用纯 IP DoH 绕过 53 端口阻断；dns_mode=system 改用系统/DHCP DNS 绕过公网 DNS 全阻断。
   default-nameserver:
-    - 223.5.5.5
-    - 119.29.29.29
+<% dns_default_nameservers.each do |server| -%>
+    - <%= yaml_dns_entry(server) %>
+<% end -%>
   # 显式指定每个 DNS 的出站；不依赖 DNS 服务地址命中网站分流规则。
   respect-rules: false
   # 节点域名独立直连解析，避免“先连代理才能解析代理节点”的循环。
   proxy-server-nameserver:
-    - "https://doh.pub/dns-query#DIRECT"
-    - "https://dns.alidns.com/dns-query#DIRECT"
+<% dns_domestic_nameservers.each do |server| -%>
+    - <%= yaml_dns_entry(server) %>
+<% end -%>
 
   nameserver:
 <% if dns_split_cn_foreign -%>
     # 未命中专用策略的域名经 proxy 查询国外 DNS；不并发发给国内上游。
-    - "https://1.1.1.1/dns-query#proxy"
-    - "https://dns.google/dns-query#proxy"
+<% dns_foreign_nameservers('proxy').each do |server| -%>
+    - <%= yaml_dns_entry(server) %>
+<% end -%>
 <% else -%>
-    # 显式关闭分流时保留国内默认解析。
-    - "https://doh.pub/dns-query#DIRECT"
-    - "https://dns.alidns.com/dns-query#DIRECT"
+    # 显式关闭分流时保留国内/本地默认解析。
+<% dns_domestic_nameservers.each do |server| -%>
+    - <%= yaml_dns_entry(server) %>
+<% end -%>
 <% end -%>
 
-  # DIRECT 出口需要真实地址时优先国内解析；匹配下方策略时遵循策略。
+  # DIRECT 出口需要真实地址时优先国内/本地解析；匹配下方策略时遵循策略。
   direct-nameserver:
-    - "https://doh.pub/dns-query#DIRECT"
-    - "https://dns.alidns.com/dns-query#DIRECT"
+<% dns_domestic_nameservers.each do |server| -%>
+    - <%= yaml_dns_entry(server) %>
+<% end -%>
   direct-nameserver-follow-policy: true
 
   nameserver-policy:
@@ -155,16 +161,19 @@ dns:
 <% if ai_ipv4_only -%>
     # AI 经 ai 策略组查询国外 DNS，同时过滤 AAAA/HTTPS 地址提示。
     "rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain":
-      - "https://1.1.1.1/dns-query#ai&disable-ipv6=true&disable-qtype-65=true"
-      - "https://dns.google/dns-query#ai&disable-ipv6=true&disable-qtype-65=true"
+<% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
+      - <%= yaml_dns_entry(server) %>
+<% end -%>
     <%= yaml_scalar(TemplateContext::GEMINI_EXTRA_DNS_MATCHERS.join(',')) %>:
-      - "https://1.1.1.1/dns-query#ai&disable-ipv6=true&disable-qtype-65=true"
-      - "https://dns.google/dns-query#ai&disable-ipv6=true&disable-qtype-65=true"
+<% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
+      - <%= yaml_dns_entry(server) %>
+<% end -%>
 <% end -%>
 <% if dns_split_cn_foreign -%>
     "rule-set:cn":
-      - "https://doh.pub/dns-query#DIRECT"
-      - "https://dns.alidns.com/dns-query#DIRECT"
+<% dns_domestic_nameservers.each do |server| -%>
+      - <%= yaml_dns_entry(server) %>
+<% end -%>
 <% end -%>
 
   # 返回真实 IP 的 DNS 兼容例外，不决定流量是否直连。
