@@ -7,14 +7,14 @@ const BUILTIN_RULE_PROVIDER_NAMES = new Set([
   'steam_cn_domain', 'steam_domain', 'epic_domain', 'blizzard_domain', 'ps_domain',
   'xbox_domain', 'nintendo_domain', 'games_domain',
   'youtube_domain', 'netflix_domain', 'disney_domain', 'prime_domain', 'hbo_domain',
-  'twitch_domain', 'spotify_domain', 'bilibili_domain', 'biliintl_domain', 'bahamut_domain',
+  'twitch_domain', 'spotify_domain', 'tiktok_domain', 'bilibili_domain', 'biliintl_domain', 'bahamut_domain',
   'telegram_domain', 'discord_domain', 'whatsapp_domain', 'twitter_domain',
   'facebook_domain', 'instagram_domain', 'reddit_domain',
-  'github_domain', 'gitlab_domain', 'docker_domain', 'google_domain', 'google_cn_domain',
+  'github_domain', 'gitlab_domain', 'docker_domain', 'googlefcm_domain', 'google_domain', 'google_cn_domain',
   'apple_update_domain', 'apple_domain', 'apple_cn_domain',
   'microsoft_domain', 'onedrive_domain', 'ehentai_domain',
-  'private_ip', 'google_ip', 'netflix_ip', 'telegram_ip', 'twitter_ip', 'cn_ip',
-  'adblock_mihomo'
+  'private_ip', 'google_ip', 'netflix_ip', 'telegram_ip', 'twitter_ip', 'facebook_ip', 'cn_ip',
+  'adblock_mihomo', 'awavenue_ads'
 ]);
 
 const VALUES_TOP_KEYS = new Set([

@@ -65,8 +65,8 @@ sniffer:
   parse-pure-ip: true
   sniff:
     TLS:
-      # 对 TLS 流量做嗅探的端口
-      ports: [443, 8443]
+      # 对 TLS 流量做嗅探的端口（5228 用于 Google FCM 推送）
+      ports: [443, 5228, 8443]
     QUIC:
       # 对 HTTP/3 (QUIC) 流量做嗅探的端口，避免 Gemini/Google 等 QUIC 连接绕过域名规则
       ports: [443, 8443]
@@ -75,6 +75,9 @@ sniffer:
       ports: [80, 8080-8880]
       # 用嗅探到的域名覆盖目标地址
       override-destination: true
+  skip-domain:
+    # 米家等局域网/设备通信跳过嗅探，避免连接异常
+    - "+.io.mi.com"
 
 # ========================
 # TUN 模式
@@ -181,6 +184,8 @@ dns:
   fake-ip-filter:
     # 私有名称走真实解析，默认空答案或用户指定的内网策略，不返回合成地址。
     - "rule-set:private"
+    # Google FCM 推送走真实 IP，避免 Fake-IP 导致移动端推送断连。
+    - "rule-set:googlefcm_domain"
 <% if ai_ipv4_only -%>
     # AI 使用真实 IPv4 解析，防止 IPv6 fake-IP 绕过 nameserver-policy 的 AAAA 过滤。
     - "rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain"
@@ -470,6 +475,15 @@ rule-providers:
     path: ./rule_providers/adblock_mihomo.mrs
     interval: 28800
     proxy: DIRECT
+  # 秋风广告规则（轻量、侧重移动端与国内 App 开屏/埋点去广告），8 小时刷新。
+  awavenue_ads:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://testingcf.jsdelivr.net/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs
+    path: ./rule_providers/awavenue_ads.mrs
+    interval: 28800
+    proxy: DIRECT
 <% unless custom_rule_providers.empty? -%>
 
   # values 文件中的自定义规则集。
@@ -493,7 +507,7 @@ proxies:
 <% simple_groups = TemplateContext::SIMPLE_GROUP_NAMES -%>
 <% detailed_groups = TemplateContext::DETAILED_GROUP_PARENTS -%>
 <% region_groups = %w[hk jp tw sg us kr eu others] -%>
-<% built_in_groups = %w[default proxy my_proxy ad_block all_nodes all_nodes_auto final domestic other] + simple_groups + detailed_groups.keys + region_groups -%>
+<% built_in_groups = %w[default proxy my_proxy ad_block webrtc all_nodes all_nodes_auto final domestic other] + simple_groups + detailed_groups.keys + region_groups -%>
 proxy-groups:
   # 全局入口；保留 default 名称兼容已有配置。
   - name: default
@@ -549,6 +563,17 @@ proxy-groups:
   - name: ad_block
     type: select
     proxies:
+      - REJECT
+      - REJECT-DROP
+      - PASS
+      - DIRECT
+
+  # WebRTC STUN/TURN 控制：默认 PASS 放行（不影响语音通话/联机）；需严格防真实 IP 泄露时可切为 REJECT-DROP / REJECT。
+  - name: webrtc
+    type: select
+    proxies:
+      - PASS
+      - REJECT-DROP
       - REJECT
       - DIRECT
 <% unless local_proxy_groups.empty? -%>
@@ -610,7 +635,7 @@ proxy-groups:
       - proxy
       - DIRECT
 <% final_service_groups = group_mode == 'detailed' ? detailed_groups.keys : TemplateContext::ALWAYS_SERVICE_GROUP_NAMES -%>
-<% (%w[default all_nodes my_proxy domestic ad_block] + simple_groups + final_service_groups + region_groups + wireguard.groups.map { |group| group.fetch('name') }).uniq.each do |name| -%>
+<% (%w[default all_nodes my_proxy domestic ad_block webrtc] + simple_groups + final_service_groups + region_groups + wireguard.groups.map { |group| group.fetch('name') }).uniq.each do |name| -%>
       - <%= yaml_scalar(name) %>
 <% end -%>
 <% local_proxy_group_names_for('final').each do |name| -%>
@@ -630,19 +655,20 @@ proxy-groups:
     default-selected: all_nodes_auto
 <% end -%>
 
-  # 默认代理出口：只测速订阅节点，排除直连/拒绝占位项，不混入 my_proxy。
+  # 默认代理出口：只测速订阅节点，排除直连/拒绝占位项与机场信息/流量公告节点，不混入 my_proxy。
   - name: all_nodes_auto
     <<: *regional_url_test_defaults
     hidden: true
     exclude-type: direct|reject|reject-drop|pass|compatible
+    exclude-filter: &info_node_exclude_filter "(?i)(<%= TemplateContext::INFO_NODE_EXCLUDE_PATTERN %>)"
 
-  # 地区组默认选隐藏 auto，也可手动选本地区节点；两层均不包含 my_proxy / DIRECT。
+  # 地区组默认选隐藏 auto，也可手动选本地区节点；两层均不包含 my_proxy / DIRECT，并排除机场信息/流量公告节点。
   - name: hk
     <<: *regional_select_defaults
     default-selected: hk_auto
     proxies: [hk_auto]
     filter: &hk_filter "(?i)(🇭🇰|香港|港(?![澳台])|(^|[^a-z])(hk|hkg|hong[ _-]?kong)([^a-z]|$))"
-    exclude-filter: &hk_exclude_filter "(?i)(澳門|澳门|macao|macau)"
+    exclude-filter: &hk_exclude_filter "(?i)(澳門|澳门|macao|macau|<%= TemplateContext::INFO_NODE_EXCLUDE_PATTERN %>)"
 
   - name: hk_auto
     <<: *regional_url_test_defaults
@@ -655,18 +681,20 @@ proxy-groups:
     default-selected: jp_auto
     proxies: [jp_auto]
     filter: &jp_filter "(?i)(🇯🇵|日本|(^|[^a-z])(jp|jpn|japan|tokyo|osaka)([^a-z]|$))"
+    exclude-filter: *info_node_exclude_filter
 
   - name: jp_auto
     <<: *regional_url_test_defaults
     hidden: true
     filter: *jp_filter
+    exclude-filter: *info_node_exclude_filter
 
   - name: tw
     <<: *regional_select_defaults
     default-selected: tw_auto
     proxies: [tw_auto]
     filter: &tw_filter "(?i)(🇹🇼|台湾|台灣|(^|[^a-z])(tw|twn|tpe|taipei|taiwan)([^a-z]|$))"
-    exclude-filter: &tw_exclude_filter "(?i)(hong[ _-]?kong|hk|hkg|macau|macao)"
+    exclude-filter: &tw_exclude_filter "(?i)(hong[ _-]?kong|hk|hkg|macau|macao|<%= TemplateContext::INFO_NODE_EXCLUDE_PATTERN %>)"
 
   - name: tw_auto
     <<: *regional_url_test_defaults
@@ -679,11 +707,13 @@ proxy-groups:
     default-selected: sg_auto
     proxies: [sg_auto]
     filter: &sg_filter "(?i)(🇸🇬|新加坡|狮城|獅城|(^|[^a-z])(sg|sgp|singapore)([^a-z]|$))"
+    exclude-filter: *info_node_exclude_filter
 
   - name: sg_auto
     <<: *regional_url_test_defaults
     hidden: true
     filter: *sg_filter
+    exclude-filter: *info_node_exclude_filter
 
   - name: us
     <<: *regional_select_defaults
@@ -691,7 +721,7 @@ proxy-groups:
     proxies: [us_auto]
     filter: &us_filter "(?i)(🇺🇸|美国|美國|(^|[^a-z])(us|usa|united[ _-]?states|america)([^a-z]|$)|los[ _-]?angeles|san[ _-]?jose|new[ _-]?york|seattle|chicago)"
     # au / aus 只按单词匹配，不能误排除名称中的 auto（例如 us_auto）。
-    exclude-filter: &us_exclude_filter "(?i)(australia|(^|[^a-z])(au|aus)([^a-z]|$))"
+    exclude-filter: &us_exclude_filter "(?i)(australia|(^|[^a-z])(au|aus)([^a-z]|$)|<%= TemplateContext::INFO_NODE_EXCLUDE_PATTERN %>)"
 
   - name: us_auto
     <<: *regional_url_test_defaults
@@ -704,29 +734,33 @@ proxy-groups:
     default-selected: kr_auto
     proxies: [kr_auto]
     filter: &kr_filter "(?i)(🇰🇷|韩国|韓國|首尔|首爾|(^|[^a-z])(kr|kor|korea|seoul)([^a-z]|$))"
+    exclude-filter: *info_node_exclude_filter
 
   - name: kr_auto
     <<: *regional_url_test_defaults
     hidden: true
     filter: *kr_filter
+    exclude-filter: *info_node_exclude_filter
 
   - name: eu
     <<: *regional_select_defaults
     default-selected: eu_auto
     proxies: [eu_auto]
     filter: &eu_filter "(?i)(🇬🇧|🇩🇪|🇫🇷|🇳🇱|🇮🇹|🇪🇸|🇸🇪|🇨🇭|🇦🇹|🇵🇱|🇷🇺|欧洲|歐洲|英国|英國|德国|德國|法国|法國|荷兰|荷蘭|意大利|西班牙|瑞典|瑞士|奥地利|奧地利|波兰|波蘭|俄罗斯|俄羅斯|(^|[^a-z])(eu|europe|gb|gbr|uk|united[ _-]?kingdom|england|london|de|deu|germany|berlin|fr|fra|france|paris|nl|nld|netherlands|it|ita|italy|es|esp|spain|se|swe|sweden|ch|che|switzerland|at|aut|austria|pl|pol|poland|ru|rus|russia)([^a-z]|$))"
+    exclude-filter: *info_node_exclude_filter
 
   - name: eu_auto
     <<: *regional_url_test_defaults
     hidden: true
     filter: *eu_filter
+    exclude-filter: *info_node_exclude_filter
 
   - name: others
     <<: *regional_select_defaults
     default-selected: others_auto
     proxies: [others_auto]
     filter: &others_filter ".+"
-    exclude-filter: &others_exclude_filter "(?i)(🇭🇰|🇹🇼|🇯🇵|🇺🇸|🇸🇬|🇰🇷|🇬🇧|🇩🇪|🇫🇷|🇳🇱|🇮🇹|🇪🇸|🇸🇪|🇨🇭|🇦🇹|🇵🇱|🇷🇺|🇨🇳|香港|台湾|台灣|日本|美国|美國|新加坡|韩国|韓國|欧洲|歐洲|中国|中國|(^|[^a-z])(hk|hkg|tw|twn|jp|jpn|us|usa|sg|sgp|kr|kor|eu|europe|gb|gbr|uk|de|deu|fr|fra|nl|nld|it|ita|es|esp|se|swe|ch|che|at|aut|pl|pol|ru|rus|cn|chn|china)([^a-z]|$))"
+    exclude-filter: &others_exclude_filter "(?i)(🇭🇰|🇹🇼|🇯🇵|🇺🇸|🇸🇬|🇰🇷|🇬🇧|🇩🇪|🇫🇷|🇳🇱|🇮🇹|🇪🇸|🇸🇪|🇨🇭|🇦🇹|🇵🇱|🇷🇺|🇨🇳|香港|台湾|台灣|日本|美国|美國|新加坡|韩国|韓國|欧洲|歐洲|中国|中國|(^|[^a-z])(hk|hkg|tw|twn|jp|jpn|us|usa|sg|sgp|kr|kor|eu|europe|gb|gbr|uk|de|deu|fr|fra|nl|nld|it|ita|es|esp|se|swe|ch|che|at|aut|pl|pol|ru|rus|cn|chn|china)([^a-z]|$)|<%= TemplateContext::INFO_NODE_EXCLUDE_PATTERN %>)"
 
   - name: others_auto
     <<: *regional_url_test_defaults
@@ -766,11 +800,17 @@ rules:
   - <%= yaml_scalar(custom_rule_provider_rule(provider)) %>
 <% end -%>
 
-  # 基础规则集：局域网、两类广告源及 Tracker。
+  # 基础规则集：局域网、运营商 VoWiFi/IMS、三类广告源、WebRTC 控制及 Tracker。
   - RULE-SET,private,DIRECT
   - RULE-SET,private_ip,DIRECT,no-resolve
+  - DOMAIN-SUFFIX,3gppnetwork.org,DIRECT
   - RULE-SET,adblock_mihomo,ad_block
+  - RULE-SET,awavenue_ads,ad_block
   - RULE-SET,ads,ad_block
+<% TemplateContext::WEBRTC_STUN_DOMAINS.each do |domain| -%>
+  - DOMAIN,<%= domain %>,webrtc
+<% end -%>
+  - AND,((NETWORK,UDP),(DST-PORT,3478/5349/5350/19302)),webrtc
   - RULE-SET,tracker,download
 
 <% route = ->(simple, detailed) { group_mode == 'detailed' ? detailed : simple } -%>
@@ -863,6 +903,7 @@ rules:
   - RULE-SET,hbo_domain,<%= route.call('media', 'hbo') %>
   - RULE-SET,twitch_domain,<%= route.call('media', 'twitch') %>
   - RULE-SET,spotify_domain,<%= route.call('media', 'spotify') %>
+  - RULE-SET,tiktok_domain,<%= route.call('media', 'tiktok') %>
   # B 站国内走 china、国际站走 media；巴哈使用独立的台湾出口组。
   - RULE-SET,bilibili_domain,china
   - RULE-SET,biliintl_domain,media
@@ -885,6 +926,7 @@ rules:
   - RULE-SET,github_domain,<%= route.call('dev', 'github') %>
   - RULE-SET,gitlab_domain,<%= route.call('dev', 'gitlab') %>
   - RULE-SET,docker_domain,<%= route.call('dev', 'docker') %>
+  - RULE-SET,googlefcm_domain,<%= route.call('cloud', 'google') %>
   - RULE-SET,google_domain,<%= route.call('cloud', 'google') %>
   - RULE-SET,google_cn_domain,<%= route.call('cloud', 'google') %>
   # 仅系统下载/更新子集分流，其他 Apple 服务保留原有独立选择。
@@ -900,6 +942,7 @@ rules:
   - RULE-SET,netflix_ip,<%= route.call('media', 'netflix') %>,no-resolve
   - RULE-SET,telegram_ip,<%= route.call('chat', 'telegram') %>,no-resolve
   - RULE-SET,twitter_ip,<%= route.call('chat', 'x') %>,no-resolve
+  - RULE-SET,facebook_ip,chat,no-resolve
 
   # 国内、国外与最终兜底。
   - RULE-SET,cn,china

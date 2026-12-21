@@ -239,8 +239,18 @@ class WebSmokeTest < Minitest::Test
   def test_dns_mode_doh_ip_and_system_via_generate_api
     {
       'doh_ip' => {
-        default_ns: ['https://1.12.12.12/dns-query', 'https://223.5.5.5/dns-query'],
-        domestic: ['https://1.12.12.12/dns-query#DIRECT', 'https://223.5.5.5/dns-query#DIRECT']
+        default_ns: [
+          'https://1.12.12.12/dns-query',
+          'https://120.53.53.53/dns-query',
+          'https://223.5.5.5/dns-query',
+          'https://223.6.6.6/dns-query'
+        ],
+        domestic: [
+          'https://1.12.12.12/dns-query#DIRECT',
+          'https://120.53.53.53/dns-query#DIRECT',
+          'https://223.5.5.5/dns-query#DIRECT',
+          'https://223.6.6.6/dns-query#DIRECT'
+        ]
       },
       'system' => {
         default_ns: ['system'],
@@ -254,7 +264,12 @@ class WebSmokeTest < Minitest::Test
       assert_equal expected[:domestic], dns.fetch('proxy-server-nameserver')
       assert_equal expected[:domestic], dns.fetch('direct-nameserver')
       assert_equal expected[:domestic], dns.fetch('nameserver-policy').fetch('rule-set:cn')
-      assert_equal ['https://1.1.1.1/dns-query#proxy', 'https://8.8.8.8/dns-query#proxy'], dns.fetch('nameserver')
+      assert_equal [
+        'https://1.1.1.1/dns-query#proxy',
+        'https://1.0.0.1/dns-query#proxy',
+        'https://8.8.8.8/dns-query#proxy',
+        'https://8.8.4.4/dns-query#proxy'
+      ], dns.fetch('nameserver')
     end
 
     invalid = request('/api/generate', 'values' => { 'dns_mode' => 'bad', 'web_secret' => 'test-only' })

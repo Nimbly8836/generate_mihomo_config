@@ -91,6 +91,10 @@
     :where(input, textarea, select):not(:where(.monaco-editor *)):user-invalid { border-color: var(--destructive); }
     :where(textarea):not(:where(.monaco-editor *)) { display: block; min-height: 110px; resize: vertical; font: 12px/1.75 ui-monospace, SFMono-Regular, Consolas, monospace; }
     #file-values { display: none; min-height: 520px; tab-size: 2; }
+    #file-editor.plain-editor-mode #monaco-editor { display: none; }
+    #file-editor.plain-editor-mode #file-values { display: block; height: clamp(360px, 60dvh, 720px); min-height: 280px; font: 14px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; -webkit-overflow-scrolling: touch; user-select: text; -webkit-user-select: text; touch-action: manipulation; }
+    #file-editor.plain-editor-mode #file-values.no-wrap { white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+    #file-editor.plain-editor-mode [data-monaco-only] { display: none; }
     #monaco-editor { height: clamp(480px, 64dvh, 760px); border: 1px solid var(--border); border-radius: 6px; background: var(--input); overflow: hidden; overscroll-behavior: contain; }
     .checkbox { flex-direction: row; align-items: center; gap: 10px; margin: 0; }
     .checkbox input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--primary); }
@@ -203,7 +207,7 @@
     #file-editor.editor-expanded { position: fixed; inset: 0; z-index: 1000; padding: 16px; background: var(--background); display: flex; flex-direction: column; }
     #file-editor.editor-expanded > section { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 18px; }
     #file-editor.editor-expanded .editor-header { margin-bottom: 10px; }
-    #file-editor.editor-expanded #monaco-editor { flex: 1; min-height: 240px; height: auto; }
+    #file-editor.editor-expanded #monaco-editor, #file-editor.editor-expanded #file-values { flex: 1; min-height: 240px; height: auto; }
     #file-editor.editor-expanded #yaml-problems { max-height: 160px; flex-shrink: 0; }
     .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
     #copy-message { margin-bottom: 0; }
@@ -215,6 +219,8 @@
       .action-buttons { width: 100%; }
       .action-buttons button { flex: 1; }
       .recovery-grid { grid-template-columns: minmax(0, 1fr); }
+      .editor-toolbar button { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+      #file-editor.plain-editor-mode #file-values { font-size: 16px; height: min(58dvh, 520px); }
     }
     @media (max-width: 480px) {
       .grid { grid-template-columns: minmax(0, 1fr); }
@@ -359,7 +365,7 @@
       </details>
       </div>
     </fieldset>
-    <div id="file-editor" hidden><section><header class="section-header editor-header"><div><h2>高级配置文件</h2><p class="hint">适合熟悉配置语法的用户直接编辑完整参数，实时检查拼写和格式错误。修改不会自动保存，刷新页面会丢失未发布的改动。</p></div><button id="open-reference" type="button">查看参考示例</button></header><div class="editor-toolbar" role="toolbar" aria-label="编辑器操作"><button type="button" id="find-yaml" title="查找与替换（Cmd/Ctrl+F）">查找</button><button type="button" id="copy-selection-yaml" title="复制已选中的内容；未选中时直接复制当前行">复制选中/当前行</button><button type="button" id="copy-all-yaml" title="一键复制全部配置">复制全部</button><button type="button" id="toggle-wrap" aria-pressed="true" title="自动换行，避免触摸板拖动选区时横向失控滚动">自动换行</button><button type="button" id="fold-all" title="折叠全部（Cmd/Ctrl+K Cmd/Ctrl+0）">全部收起</button><button type="button" id="unfold-all" title="展开全部（Cmd/Ctrl+K Cmd/Ctrl+J）">全部展开</button><button type="button" id="fold-top" title="只显示顶层配置项">只看顶层</button><button type="button" id="format-yaml" title="格式化（Shift+Alt+F）">格式化</button><button type="button" id="toggle-expand" aria-pressed="false" title="全屏放大编辑，按 Esc 退出">放大编辑</button><span class="spacer"></span><button type="button" id="yaml-problem-count" role="status" aria-live="polite" title="点击跳转到下一条问题"></button></div><div id="monaco-editor" aria-label="完整配置文件编辑器"></div><div class="editor-statusbar"><span id="yaml-cursor-status">第 1 行，第 1 列</span><span id="yaml-copy-status" role="status" aria-live="polite"></span></div><ul id="yaml-problems" aria-label="配置问题列表" hidden></ul><textarea id="file-values" aria-label="完整配置内容" spellcheck="false"></textarea><p class="hint">已针对触摸板优化选区；未选中时按 Cmd/Ctrl+C 或点「复制选中/当前行」可直接复制整行。悬停配置项可看说明，点击下方问题可直接跳转定位。</p></section></div>
+    <div id="file-editor" hidden><section><header class="section-header editor-header"><div><h2>高级配置文件</h2><p class="hint">适合熟悉配置语法的用户直接编辑完整参数，实时检查拼写和格式错误。修改不会自动保存，刷新页面会丢失未发布的改动。</p></div><button id="open-reference" type="button">查看参考示例</button></header><div class="editor-toolbar" role="toolbar" aria-label="编辑器操作"><button type="button" id="toggle-plain-editor" aria-pressed="false" title="在原生文本编辑（支持手机长按多选与系统复制）与代码高亮编辑之间切换">原生文本</button><button type="button" id="select-all-yaml" title="选中全部配置内容">全选</button><button type="button" id="find-yaml" data-monaco-only title="查找与替换（Cmd/Ctrl+F）">查找</button><button type="button" id="copy-selection-yaml" title="复制已选中的内容；未选中时直接复制当前行">复制选中/当前行</button><button type="button" id="copy-all-yaml" title="一键复制全部配置">复制全部</button><button type="button" id="toggle-wrap" aria-pressed="true" title="自动换行，避免触摸板或手机拖动选区时横向失控滚动">自动换行</button><button type="button" id="fold-all" data-monaco-only title="折叠全部（Cmd/Ctrl+K Cmd/Ctrl+0）">全部收起</button><button type="button" id="unfold-all" data-monaco-only title="展开全部（Cmd/Ctrl+K Cmd/Ctrl+J）">全部展开</button><button type="button" id="fold-top" data-monaco-only title="只显示顶层配置项">只看顶层</button><button type="button" id="format-yaml" data-monaco-only title="格式化（Shift+Alt+F）">格式化</button><button type="button" id="toggle-expand" aria-pressed="false" title="全屏放大编辑，按 Esc 退出">放大编辑</button><span class="spacer"></span><button type="button" id="yaml-problem-count" role="status" aria-live="polite" title="点击跳转到下一条问题"></button></div><div id="monaco-editor" aria-label="完整配置文件编辑器"></div><textarea id="file-values" aria-label="完整配置内容" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="soft"></textarea><div class="editor-statusbar"><span id="yaml-cursor-status">第 1 行，第 1 列</span><span id="yaml-copy-status" role="status" aria-live="polite"></span></div><ul id="yaml-problems" aria-label="配置问题列表" hidden></ul><p id="editor-usage-hint" class="hint">已针对触摸板与手机优化；触屏设备默认使用原生文本框，支持系统长按多选与复制，也可随时切换代码高亮模式。点击下方问题可直接跳转定位。</p></section></div>
     <div class="form-actions"><p id="actions-hint" class="hint">填好订阅链接后点击生成，可下载或发布为固定订阅导入客户端。</p><div class="action-buttons"><button id="my-subscriptions" type="button">我的配置订阅</button><button id="generate" type="submit">生成配置</button><button id="save-subscription" type="button" hidden>生成并更新订阅</button></div><div id="save-feedback" class="save-feedback" role="status" aria-live="polite" hidden><span id="save-feedback-text"></span><div class="save-feedback-actions"><button id="save-feedback-copy" type="button">复制链接</button><button id="save-feedback-preview" type="button">查看配置</button></div></div><pre id="status" role="alert" hidden></pre></div>
   </form>
   <footer class="page-footer">仅生成配置文件 · 实际代理连接由你的 Mihomo 客户端处理</footer>
@@ -505,8 +511,8 @@
     let subscriptionRows = [], subscriptionBusy = false, snapshotVersion = 0, subscriptionsLoaded = false;
     let generatedSource = '', generatedTarget = null, editingSubscription = null, renamingSubscriptionId = null;
     const regions = ['hk', 'jp', 'tw', 'sg', 'us', 'kr', 'eu', 'others'];
-    const baseGroups = ['default', 'proxy', 'my_proxy', 'ad_block', 'ai', 'game', 'media', 'chat', 'dev', 'cloud', 'apple', 'apple_download', 'bahamut', 'download', 'adult', 'china', 'other', 'final', 'domestic', 'all_nodes', ...regions];
-    const detailedGroups = ['openai', 'claude', 'gemini', 'copilot', 'steam', 'epic', 'blizzard', 'ps', 'xbox', 'nintendo', 'youtube', 'netflix', 'disney', 'prime', 'hbo', 'twitch', 'spotify', 'telegram', 'discord', 'whatsapp', 'x', 'github', 'gitlab', 'docker', 'google', 'microsoft', 'onedrive'];
+    const baseGroups = ['default', 'proxy', 'my_proxy', 'ad_block', 'webrtc', 'ai', 'game', 'media', 'chat', 'dev', 'cloud', 'apple', 'apple_download', 'bahamut', 'download', 'adult', 'china', 'other', 'final', 'domestic', 'all_nodes', ...regions];
+    const detailedGroups = ['openai', 'claude', 'gemini', 'copilot', 'steam', 'epic', 'blizzard', 'ps', 'xbox', 'nintendo', 'youtube', 'netflix', 'disney', 'prime', 'hbo', 'twitch', 'spotify', 'tiktok', 'telegram', 'discord', 'whatsapp', 'x', 'github', 'gitlab', 'docker', 'google', 'microsoft', 'onedrive'];
     const autoGroups = ['all_nodes_auto', ...regions.map(region => `${region}_auto`)];
     const lines = text => String(text || '').split('\n').map(x => x.trim()).filter(Boolean);
     const textAt = (data, key, index) => String(data.getAll(key)[index] || '').trim();
@@ -516,10 +522,18 @@
     themeToggle.onclick = () => setTheme(document.documentElement.classList.contains('light') ? 'dark' : 'light');
     setTheme(localStorage.getItem('mihomo-theme') || 'dark');
     fileValues.value = defaultFileValues;
-    let editorExpanded = false;
-    const toggleWrapButton = document.querySelector('#toggle-wrap'), toggleExpandButton = document.querySelector('#toggle-expand');
+    let editorExpanded = false, plainWrapEnabled = true, plainProblems = [], plainProblemIndex = -1, plainLintTimer = null;
+    function isMobileTouchDevice() {
+      return Boolean(
+        (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches) ||
+        ((navigator.maxTouchPoints || 0) > 0 && typeof window !== 'undefined' && (window.innerWidth || 0) > 0 && window.innerWidth <= 900)
+      );
+    }
+    let plainEditorMode = isMobileTouchDevice();
+    const toggleWrapButton = document.querySelector('#toggle-wrap'), toggleExpandButton = document.querySelector('#toggle-expand'), togglePlainEditorButton = document.querySelector('#toggle-plain-editor'), editorUsageHint = document.querySelector('#editor-usage-hint');
     const yamlCursorStatus = document.querySelector('#yaml-cursor-status'), yamlCopyStatus = document.querySelector('#yaml-copy-status');
-    function currentYamlText() { return yamlEditor?.getValue?.() ?? fileValues.value; }
+    function currentYamlText() { return plainEditorMode ? fileValues.value : (yamlEditor?.getValue?.() ?? fileValues.value); }
+    function focusYamlEditor() { if (plainEditorMode || !yamlEditor) fileValues.focus(); else yamlEditor.focus(); }
     function isEditorDirty() { return currentYamlText() !== lastLoadedSource; }
     function updateEditingUi() {
       const editing = Boolean(editingSubscription);
@@ -535,13 +549,102 @@
         ? `正在编辑「${editingSubscription.name}」· 可直接更新订阅（Ctrl/Cmd+S）或先预览配置`
         : '填好订阅链接后点击生成，可下载或发布为固定订阅导入客户端。';
     }
-    fileValues.oninput = () => updateEditingUi();
+    function plainCursorInfo() {
+      const text = String(fileValues.value || '');
+      const start = typeof fileValues.selectionStart === 'number' ? fileValues.selectionStart : 0;
+      const end = typeof fileValues.selectionEnd === 'number' ? fileValues.selectionEnd : start;
+      const before = text.slice(0, start);
+      const linesBefore = before.split('\n');
+      const line = linesBefore.length;
+      const column = linesBefore[linesBefore.length - 1].length + 1;
+      const selected = end > start ? text.slice(start, end) : '';
+      return { line, column, selectedChars: selected.length, selectedLines: selected ? selected.split('\n').length : 0 };
+    }
+    function plainSelectionOrLine() {
+      const text = String(fileValues.value || '');
+      const start = typeof fileValues.selectionStart === 'number' ? fileValues.selectionStart : 0;
+      const end = typeof fileValues.selectionEnd === 'number' ? fileValues.selectionEnd : start;
+      const lineNumber = text.slice(0, start).split('\n').length;
+      if (end > start) return { text: text.slice(start, end), isSelection: true, lineNumber };
+      const lineStart = text.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+      const nextBreak = text.indexOf('\n', start);
+      const lineEnd = nextBreak === -1 ? text.length : nextBreak;
+      return { text: text.slice(lineStart, lineEnd), isSelection: false, lineNumber };
+    }
+    function revealPlainLine(lineNumber) {
+      const text = String(fileValues.value || '');
+      const linesList = text.split('\n');
+      const target = Math.min(Math.max(1, lineNumber || 1), linesList.length);
+      let start = 0;
+      for (let i = 0; i < target - 1; i++) start += linesList[i].length + 1;
+      const end = start + linesList[target - 1].length;
+      fileValues.focus?.();
+      fileValues.setSelectionRange?.(start, end);
+      if (typeof fileValues.scrollHeight === 'number' && linesList.length > 1) {
+        const ratio = (target - 1) / linesList.length;
+        fileValues.scrollTop = Math.max(0, Math.floor(fileValues.scrollHeight * ratio) - 80);
+      }
+      renderYamlCursor(plainCursorInfo());
+    }
+    function runPlainValidation() {
+      if (!plainEditorMode) return;
+      plainProblems = typeof MihomoMonacoEditor !== 'undefined' && typeof MihomoMonacoEditor.validateText === 'function'
+        ? MihomoMonacoEditor.validateText(fileValues.value)
+        : [];
+      plainProblemIndex = -1;
+      renderYamlProblems(plainProblems);
+    }
+    function schedulePlainValidation() {
+      if (typeof clearTimeout === 'function') clearTimeout(plainLintTimer);
+      if (typeof setTimeout === 'function') plainLintTimer = setTimeout(runPlainValidation, 180);
+      else runPlainValidation();
+    }
+    function syncPlainEditorUi() {
+      fileEditor.classList.toggle('plain-editor-mode', plainEditorMode);
+      togglePlainEditorButton.textContent = plainEditorMode ? '代码高亮模式' : '原生文本模式';
+      togglePlainEditorButton.setAttribute('aria-pressed', String(plainEditorMode));
+      toggleWrapButton.setAttribute('aria-pressed', String(plainEditorMode ? plainWrapEnabled : (yamlEditor?.isWordWrap?.() ?? true)));
+      fileValues.wrap = plainWrapEnabled ? 'soft' : 'off';
+      fileValues.classList.toggle('no-wrap', !plainWrapEnabled);
+      if (editorUsageHint) {
+        editorUsageHint.textContent = plainEditorMode
+          ? '当前为原生文本模式（适合手机/触屏）：支持系统长按拖动手柄多选、复制与粘贴，同时保留实时校验与点击错误跳转。'
+          : '已针对触摸板优化选区；未选中时按 Cmd/Ctrl+C 或点「复制选中/当前行」可直接复制整行。手机端可点「原生文本模式」获得系统多选复制体验。';
+      }
+    }
+    function setPlainEditorMode(next, shouldFocus = false) {
+      const target = Boolean(next);
+      if (target && !plainEditorMode && yamlEditor?.getValue) {
+        fileValues.value = yamlEditor.getValue();
+      }
+      plainEditorMode = target;
+      syncPlainEditorUi();
+      if (plainEditorMode) {
+        runPlainValidation();
+        renderYamlCursor(plainCursorInfo());
+        if (shouldFocus) fileValues.focus?.();
+      } else {
+        refreshYamlEditor();
+        if (yamlEditor?.setValue) yamlEditor.setValue(fileValues.value);
+        if (shouldFocus) yamlEditor?.focus?.();
+      }
+    }
+    fileValues.oninput = () => {
+      updateEditingUi();
+      if (plainEditorMode) {
+        renderYamlCursor(plainCursorInfo());
+        schedulePlainValidation();
+      }
+    };
+    for (const evt of ['keyup', 'mouseup', 'select', 'touchend', 'click']) {
+      fileValues.addEventListener?.(evt, () => { if (plainEditorMode) renderYamlCursor(plainCursorInfo()); });
+    }
     function setEditorExpanded(next) {
       editorExpanded = Boolean(next);
       fileEditor.classList.toggle('editor-expanded', editorExpanded);
       toggleExpandButton.textContent = editorExpanded ? '退出放大' : '放大编辑';
       toggleExpandButton.setAttribute('aria-pressed', String(editorExpanded));
-      yamlEditor?.layout?.();
+      if (!plainEditorMode) yamlEditor?.layout?.();
     }
     function renderYamlCursor(info) {
       if (!info) return;
@@ -555,13 +658,39 @@
       let copied = false;
       try {
         if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); copied = true; }
-      } catch { /* Fallback below when clipboard API is unavailable or denied. */ }
+      } catch { /* Fallback below when clipboard API is unavailable or denied (e.g. mobile HTTP). */ }
       if (!copied && typeof document.execCommand === 'function') {
-        try { copied = document.execCommand('copy'); } catch { /* Ignore */ }
+        if (document.body?.appendChild && typeof document.createElement === 'function') {
+          const temp = document.createElement('textarea');
+          temp.value = text;
+          temp.readOnly = true;
+          if (temp.style) {
+            temp.style.position = 'fixed';
+            temp.style.top = '0';
+            temp.style.left = '-9999px';
+            temp.style.opacity = '0';
+          }
+          document.body.appendChild(temp);
+          try {
+            temp.focus?.();
+            temp.select?.();
+            temp.setSelectionRange?.(0, text.length);
+            copied = document.execCommand('copy');
+          } catch { /* Ignore */ }
+          finally { temp.remove?.(); }
+        } else {
+          try { copied = document.execCommand('copy'); } catch { /* Ignore */ }
+        }
       }
-      yamlCopyStatus.textContent = copied ? successLabel : '自动复制失败，请按 Cmd/Ctrl+C 复制。';
+      yamlCopyStatus.textContent = copied ? successLabel : '自动复制失败，请长按选区或按 Cmd/Ctrl+C 复制。';
     }
     function refreshYamlEditor() {
+      syncPlainEditorUi();
+      if (plainEditorMode) {
+        runPlainValidation();
+        renderYamlCursor(plainCursorInfo());
+        return;
+      }
       if (!yamlEditor && typeof MihomoMonacoEditor !== 'undefined') {
         yamlEditor = MihomoMonacoEditor.create(
           monacoHost,
@@ -600,22 +729,40 @@
         where.className = 'where'; where.textContent = `第 ${item.line} 行`;
         text.textContent = item.message;
         row.append(badge, where, text);
-        const jump = () => yamlEditor?.revealProblem?.(item.line, item.column);
+        const jump = () => { if (plainEditorMode) revealPlainLine(item.line); else yamlEditor?.revealProblem?.(item.line, item.column); };
         row.onclick = jump;
         row.onkeydown = event => { if (event.key === 'Enter') jump(); };
         return row;
       }));
     }
+    togglePlainEditorButton.onclick = () => setPlainEditorMode(!plainEditorMode, true);
+    document.querySelector('#select-all-yaml').onclick = () => {
+      if (plainEditorMode || !yamlEditor) {
+        fileValues.focus?.();
+        fileValues.select?.();
+        fileValues.setSelectionRange?.(0, String(fileValues.value || '').length);
+        renderYamlCursor(plainCursorInfo());
+      } else {
+        yamlEditor?.selectAll?.();
+      }
+    };
     document.querySelector('#find-yaml').onclick = () => yamlEditor?.find?.();
     document.querySelector('#copy-selection-yaml').onclick = () => {
-      const info = yamlEditor?.getSelectionOrLine?.();
+      const info = plainEditorMode ? plainSelectionOrLine() : yamlEditor?.getSelectionOrLine?.();
       if (info && info.text !== undefined) {
         return copyEditorText(info.text, info.isSelection ? `已复制选中内容（${info.text.length} 字符）。` : `已复制第 ${info.lineNumber} 行。`);
       }
       return copyEditorText(fileValues.value, '已复制全部配置。');
     };
-    document.querySelector('#copy-all-yaml').onclick = () => copyEditorText(yamlEditor?.getValue?.() ?? fileValues.value, '已复制全部配置。');
+    document.querySelector('#copy-all-yaml').onclick = () => copyEditorText(currentYamlText(), '已复制全部配置。');
     toggleWrapButton.onclick = () => {
+      if (plainEditorMode) {
+        plainWrapEnabled = !plainWrapEnabled;
+        fileValues.wrap = plainWrapEnabled ? 'soft' : 'off';
+        fileValues.classList.toggle('no-wrap', !plainWrapEnabled);
+        toggleWrapButton.setAttribute('aria-pressed', String(plainWrapEnabled));
+        return;
+      }
       const wrapped = yamlEditor?.toggleWordWrap?.();
       if (typeof wrapped === 'boolean') toggleWrapButton.setAttribute('aria-pressed', String(wrapped));
     };
@@ -623,8 +770,16 @@
     document.querySelector('#unfold-all').onclick = () => yamlEditor?.unfoldAll?.();
     document.querySelector('#fold-top').onclick = () => yamlEditor?.foldToTopLevel?.();
     document.querySelector('#format-yaml').onclick = () => yamlEditor?.format?.();
-    toggleExpandButton.onclick = () => { setEditorExpanded(!editorExpanded); yamlEditor?.focus?.(); };
-    yamlProblemCount.onclick = () => yamlEditor?.nextProblem?.();
+    toggleExpandButton.onclick = () => { setEditorExpanded(!editorExpanded); focusYamlEditor(); };
+    yamlProblemCount.onclick = () => {
+      if (plainEditorMode) {
+        if (!plainProblems.length) return;
+        plainProblemIndex = (plainProblemIndex + 1) % plainProblems.length;
+        revealPlainLine(plainProblems[plainProblemIndex].line);
+        return;
+      }
+      yamlEditor?.nextProblem?.();
+    };
     function setMode(next) {
       mode = next;
       localStorage.setItem('mihomo-mode', mode);
@@ -953,7 +1108,7 @@
         } catch { /* HTTP origins or denied permissions may require the fallback. */ }
         if (dialog && (!dialog.open || textarea.value !== text)) return;
         if (!copied) {
-          textarea.focus(); textarea.select();
+          textarea.focus(); textarea.select(); textarea.setSelectionRange?.(0, text.length);
           try { copied = document.execCommand('copy'); } catch { /* Keep the text selected for manual copying. */ }
         }
         feedback.textContent = copied ? '已复制到剪贴板。' : '自动复制失败，请手动复制已选中的内容。';
@@ -1063,12 +1218,16 @@
     function loadSource(text) {
       lastLoadedSource = text;
       fileValues.value = text;
-      if (yamlEditor) yamlEditor.setValue(text);
+      if (yamlEditor && !plainEditorMode) yamlEditor.setValue(text);
+      if (plainEditorMode) {
+        runPlainValidation();
+        renderYamlCursor(plainCursorInfo());
+      }
       updateEditingUi();
     }
     subButton('back-to-yaml').onclick = () => {
       setMode('file');
-      if (yamlEditor) yamlEditor.focus(); else fileValues.focus();
+      focusYamlEditor();
     };
     subButton('editing-copy-url').onclick = () => {
       if (editingSubscription?.url) {
@@ -1337,7 +1496,7 @@
       if (editingSubscription?.id === row.id) {
         subscriptionDialog.close();
         setMode('file');
-        if (yamlEditor) yamlEditor.focus(); else fileValues.focus();
+        focusYamlEditor();
         return;
       }
       return subscriptionAction(subscriptionMessage, async () => {
@@ -1350,7 +1509,7 @@
         subscriptionDialog.close();
         status.textContent = result.source === null ? '此旧订阅未保存源配置，请粘贴 values.yaml，生成预览后手动更新。不能由成品配置反推源文件。' : '';
         status.hidden = !status.textContent;
-        if (yamlEditor) yamlEditor.focus(); else fileValues.focus();
+        focusYamlEditor();
       });
     }
     function commitInlineRename(row, rawName) {

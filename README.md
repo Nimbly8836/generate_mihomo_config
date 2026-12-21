@@ -96,8 +96,8 @@ python3 script/check_dns_split_runtime.py
 | `dns_mode` | 适用场景 | `default-nameserver` | 直连 / 节点 / 国内 DNS | 代理 / AI DNS |
 | --- | --- | --- | --- | --- |
 | `default`（默认） | 普通网络 | `223.5.5.5` / `119.29.29.29` | `doh.pub` / `dns.alidns.com`（`#DIRECT`） | `1.1.1.1` / `dns.google`（`#proxy` 或 `#ai`） |
-| `doh_ip` | 仅阻断 53 端口（UDP/TCP 53 不可达，443 HTTPS 正常） | `https://1.12.12.12/dns-query` / `https://223.5.5.5/dns-query` | `https://1.12.12.12/dns-query#DIRECT` / `https://223.5.5.5/dns-query#DIRECT` | `https://1.1.1.1/dns-query` / `https://8.8.8.8/dns-query`（`#proxy` 或 `#ai`） |
-| `system` | 阻断所有外部公网 DNS（53 与 443 均不可达），仅放行当前网络的 DHCP / 系统 DNS | `system` | `system` | `https://1.1.1.1/dns-query` / `https://8.8.8.8/dns-query`（`#proxy` 或 `#ai`） |
+| `doh_ip` | 仅阻断 53 端口（UDP/TCP 53 不可达，443 HTTPS 正常） | `1.12.12.12` / `120.53.53.53` / `223.5.5.5` / `223.6.6.6`（IP DoH） | 同左（`#DIRECT`） | `1.1.1.1` / `1.0.0.1` / `8.8.8.8` / `8.8.4.4`（IP DoH，`#proxy` 或 `#ai`） |
+| `system` | 阻断所有外部公网 DNS（53 与 443 均不可达），仅放行当前网络的 DHCP / 系统 DNS | `system` | `system` | `1.1.1.1` / `1.0.0.1` / `8.8.8.8` / `8.8.4.4`（IP DoH，`#proxy` 或 `#ai`） |
 
 ```yaml
 # 仅封锁 53 端口时：全链路改用纯 IP DoH，不发明文 53，也不依赖域名引导
@@ -186,7 +186,8 @@ Web 不添加 `age-secret-key` 或其他高级 provider 选项；需要时在 YA
 - **语法高亮**：key、字符串、数字、布尔/null、注释分别着色，配色跟随页面明/暗主题。
 - **提示**：悬停 key 显示 Schema 说明和可选值；`Ctrl+Space` 触发补全。编辑器下方列出全部错误/警告，点击即可跳到对应行。
 - **折叠**：工具栏提供“全部收起 / 全部展开 / 只看顶层”，行号旁的箭头可折叠单个区块。
-- **其他**：格式化（按钮或 `Shift+Alt+F`）、`Tab` / `Shift+Tab` 调整缩进、`Esc` 返回生成按钮；长行横向滚动，不自动换行。
+- **手机 / 触屏原生文本模式**：在手机等粗指针触屏设备上自动启用原生 `<textarea>` 文本模式，支持系统长按水滴手柄多选、全选、剪切/复制/粘贴（并兼容内网 HTTP 复制降级），同时保留实时配置校验与点击错误跳转；工具栏提供「原生文本模式 / 代码高亮模式」随时切换。
+- **其他**：全选、复制选中/当前行、一键复制全部、格式化（按钮或 `Shift+Alt+F`）、`Tab` / `Shift+Tab` 调整缩进、`Esc` 返回生成按钮。
 
 校验范围：values 顶层字段使用项目 Schema（未知 key 会警告）；`config_overrides` 使用社区维护的 Clash.Meta/Mihomo Schema，只检查类型和枚举值（如 `tun.stack`），**不会**标出其中的未知 key。配置仍以生成时的校验为准。
 切换输入模式不会清空当前页面的编辑内容；生成和编辑都不会自动保存输入。需要保留时，请主动发布或更新配置订阅。

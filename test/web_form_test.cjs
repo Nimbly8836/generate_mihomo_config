@@ -238,6 +238,98 @@ test("editor toolbar supports find, wrap toggle, touchpad copy helpers, expand/E
   assert.equal(element("#generate").focused, true);
 });
 
+test("mobile touch devices default to native plain-text editor with multi-select, HTTP copy fallback, validation and Monaco toggle", async () => {
+  const { context, element, requests } = page(false, {}, {
+    window: {
+      innerWidth: 390,
+      matchMedia: (q) => ({ matches: q === "(pointer: coarse)" }),
+    },
+    navigator: { maxTouchPoints: 5 },
+  });
+  let monacoCreated = 0;
+  let monacoValue = "";
+  let execCopiedText = null;
+  const appended = [];
+  context.document.body = {
+    appendChild(node) {
+      appended.push(node);
+    },
+  };
+  context.document.execCommand = (cmd) => {
+    if (cmd === "copy" && appended.length) {
+      execCopiedText = appended.at(-1).value;
+      return true;
+    }
+    return false;
+  };
+  context.MihomoMonacoEditor = {
+    create(_host, value) {
+      monacoCreated++;
+      monacoValue = value;
+      return this;
+    },
+    getValue() { return monacoValue; },
+    setValue(v) { monacoValue = v; },
+    focus() {},
+    layout() {},
+    setTheme() {},
+    validateText(text) {
+      return text.includes("prot:") ? [{ line: 2, column: 1, severity: "error", message: '未知配置项 "prot"，是否想写 "port"？' }] : [];
+    },
+  };
+
+  const fileValues = element("#file-values");
+  let selectionRange = null;
+  fileValues.setSelectionRange = (s, e) => {
+    selectionRange = [s, e];
+    fileValues.selectionStart = s;
+    fileValues.selectionEnd = e;
+  };
+  fileValues.value = "port: 7890\nprot: 7891\ngroup_mode: simple\n";
+  element("#file-mode").onclick();
+
+  // Mobile defaults to native textarea without creating Monaco, while still running validator.
+  assert.equal(monacoCreated, 0);
+  assert.equal(element("#toggle-plain-editor").textContent, "代码高亮模式");
+  assert.equal(element("#yaml-problems").hidden, false);
+  assert.match(element("#yaml-problem-count").textContent, /1 个错误/);
+
+  // Clicking a problem selects the exact line in the native textarea.
+  element("#yaml-problems").children[0].onclick();
+  assert.deepEqual(selectionRange, [11, 21]);
+  assert.match(element("#yaml-cursor-status").textContent, /第 2 行，第 1 列.*已选中 10 字符/);
+
+  // Multi-line selection copy falls back cleanly to off-screen textarea + execCommand on LAN HTTP.
+  fileValues.setSelectionRange(0, 21);
+  await element("#copy-selection-yaml").onclick();
+  assert.equal(execCopiedText, "port: 7890\nprot: 7891");
+  assert.match(element("#yaml-copy-status").textContent, /已复制选中内容/);
+
+  // Select-all highlights entire textarea and copy-all copies full text.
+  element("#select-all-yaml").onclick();
+  assert.deepEqual(selectionRange, [0, fileValues.value.length]);
+  await element("#copy-all-yaml").onclick();
+  assert.equal(execCopiedText, fileValues.value);
+
+  // Submitting sends plain-text edits directly.
+  fileValues.value = "port: 7890\ngroup_mode: detailed\n";
+  fileValues.oninput();
+  assert.equal(element("#yaml-problems").hidden, true);
+  await element("#form").onsubmit({ preventDefault() {} });
+  assert.equal(requests[0].values, "port: 7890\ngroup_mode: detailed\n");
+
+  // One-tap toggle switches to Monaco with synced content, and back again.
+  element("#toggle-plain-editor").onclick();
+  assert.equal(monacoCreated, 1);
+  assert.equal(monacoValue, "port: 7890\ngroup_mode: detailed\n");
+  assert.equal(element("#toggle-plain-editor").textContent, "原生文本模式");
+
+  monacoValue = "port: 9999\n";
+  element("#toggle-plain-editor").onclick();
+  assert.equal(fileValues.value, "port: 9999\n");
+  assert.equal(element("#toggle-plain-editor").textContent, "代码高亮模式");
+});
+
 test("every /assets path referenced by the page exists in the vendored build", () => {
   const refs = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
   assert.ok(refs.length >= 2, "expected editor script and stylesheet references");
@@ -560,7 +652,7 @@ test("repository link and documentation hint appear above the form", () => {
   assert.match(header, /更多说明请参考仓库/);
 });
 
-function page(ip4p, extraFields = {}) {
+function page(ip4p, extraFields = {}, envOverrides = {}) {
   const elements = new Map();
   const element = (key) => {
     if (!elements.has(key)) {
@@ -667,7 +759,8 @@ function page(ip4p, extraFields = {}) {
   const docListeners = {};
   const context = {
     URL,
-    navigator: {},
+    window: envOverrides.window || {},
+    navigator: envOverrides.navigator || {},
     document: {
       querySelector: element,
       documentElement: element("root"),
@@ -679,6 +772,7 @@ function page(ip4p, extraFields = {}) {
         return {
           tagName: String(tag || "").toUpperCase(),
           dataset: {},
+          style: {},
           setAttribute() {},
           append(...children) {
             this.children = [...(this.children || []), ...children];
@@ -692,6 +786,8 @@ function page(ip4p, extraFields = {}) {
           select() {
             this.selected = true;
           },
+          setSelectionRange() {},
+          remove() {},
         };
       },
     },
@@ -1279,9 +1375,24 @@ test("DNS mode selector lives in advanced settings, defaults to default, and sup
   await dohIp.element('#form').onsubmit({ preventDefault() {} });
   assert.equal(dohIp.requests[0].values.dns_mode, 'doh_ip');
   const dohIpConfig = renderConfig(dohIp.requests[0].values);
-  assert.deepEqual(dohIpConfig.dns['default-nameserver'], ['https://1.12.12.12/dns-query', 'https://223.5.5.5/dns-query']);
-  assert.deepEqual(dohIpConfig.dns['proxy-server-nameserver'], ['https://1.12.12.12/dns-query#DIRECT', 'https://223.5.5.5/dns-query#DIRECT']);
-  assert.deepEqual(dohIpConfig.dns.nameserver, ['https://1.1.1.1/dns-query#proxy', 'https://8.8.8.8/dns-query#proxy']);
+  assert.deepEqual(dohIpConfig.dns['default-nameserver'], [
+    'https://1.12.12.12/dns-query',
+    'https://120.53.53.53/dns-query',
+    'https://223.5.5.5/dns-query',
+    'https://223.6.6.6/dns-query',
+  ]);
+  assert.deepEqual(dohIpConfig.dns['proxy-server-nameserver'], [
+    'https://1.12.12.12/dns-query#DIRECT',
+    'https://120.53.53.53/dns-query#DIRECT',
+    'https://223.5.5.5/dns-query#DIRECT',
+    'https://223.6.6.6/dns-query#DIRECT',
+  ]);
+  assert.deepEqual(dohIpConfig.dns.nameserver, [
+    'https://1.1.1.1/dns-query#proxy',
+    'https://1.0.0.1/dns-query#proxy',
+    'https://8.8.8.8/dns-query#proxy',
+    'https://8.8.4.4/dns-query#proxy',
+  ]);
 
   const sys = page(false, { dns_mode: 'system' });
   await sys.element('#form').onsubmit({ preventDefault() {} });
@@ -1291,7 +1402,12 @@ test("DNS mode selector lives in advanced settings, defaults to default, and sup
   assert.deepEqual(sysConfig.dns['proxy-server-nameserver'], ['system']);
   assert.deepEqual(sysConfig.dns['direct-nameserver'], ['system']);
   assert.deepEqual(sysConfig.dns['nameserver-policy']['rule-set:cn'], ['system']);
-  assert.deepEqual(sysConfig.dns.nameserver, ['https://1.1.1.1/dns-query#proxy', 'https://8.8.8.8/dns-query#proxy']);
+  assert.deepEqual(sysConfig.dns.nameserver, [
+    'https://1.1.1.1/dns-query#proxy',
+    'https://1.0.0.1/dns-query#proxy',
+    'https://8.8.8.8/dns-query#proxy',
+    'https://8.8.4.4/dns-query#proxy',
+  ]);
 
   const yamlMode = page(false, { dns_mode: 'system' });
   const yaml = 'dns_mode: doh_ip\n';

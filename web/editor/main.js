@@ -487,6 +487,14 @@ window.MihomoMonacoEditor = {
     editor?.focus();
     editor?.getAction('actions.find')?.run();
   },
+  selectAll() {
+    if (!editor || !model) return;
+    editor.focus();
+    editor.setSelection(model.getFullModelRange());
+  },
+  validateText(text) {
+    return validateValuesYaml(text, mihomoSchema);
+  },
   toggleWordWrap() {
     wordWrapEnabled = !wordWrapEnabled;
     editor?.updateOptions({ wordWrap: wordWrapEnabled ? 'on' : 'off' });

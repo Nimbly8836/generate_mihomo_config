@@ -835,7 +835,7 @@ class GenerateMihomoConfigTest < Minitest::Test
   def test_new_subscription_groups_are_options_in_all_routing_groups_only
     names = %w[vps_1 vps_2 vps_wg]
     detailed_names = %w[openai claude gemini copilot steam epic blizzard ps xbox nintendo
-                        youtube netflix disney prime hbo twitch spotify telegram discord whatsapp x
+                        youtube netflix disney prime hbo twitch spotify tiktok telegram discord whatsapp x
                         github gitlab docker google apple microsoft onedrive]
     values = provider_present_values.merge(
       'proxy_providers' => names.map { |name| { 'name' => name, 'url' => "https://example.com/#{name}.yaml" } },
@@ -990,7 +990,7 @@ class GenerateMihomoConfigTest < Minitest::Test
         visited = []
         until pending.empty?
           name = pending.pop
-          next if %w[DIRECT REJECT].include?(name) || visited.include?(name)
+          next if %w[DIRECT REJECT REJECT-DROP PASS].include?(name) || visited.include?(name)
 
           refute_equal 'final', name
           assert groups.key?(name), "unknown final target #{name}"
@@ -1126,21 +1126,25 @@ class GenerateMihomoConfigTest < Minitest::Test
       rules = config.fetch('rules')
       assert_equal 'https://testingcf.jsdelivr.net/gh/217heidai/adblockfilters@main/rules/adblockmihomo.mrs',
                    providers.fetch('adblock_mihomo').fetch('url')
+      assert_equal 'https://testingcf.jsdelivr.net/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs',
+                   providers.fetch('awavenue_ads').fetch('url')
       assert_includes rules, 'RULE-SET,adblock_mihomo,ad_block'
-      %w[openai claude gemini copilot ai games youtube github apple onedrive].each do |service|
+      assert_includes rules, 'RULE-SET,awavenue_ads,ad_block'
+      %w[openai claude gemini copilot ai games youtube tiktok github googlefcm apple onedrive].each do |service|
         provider = providers.fetch("#{service}_domain")
         assert_equal 'domain', provider.fetch('behavior'), service
         assert_equal 'mrs', provider.fetch('format'), service
         assert_equal 'DIRECT', provider.fetch('proxy'), service
         assert provider.fetch('url').start_with?('https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/'), service
       end
-      { 'google' => 'cloud', 'netflix' => 'media', 'telegram' => 'chat', 'twitter' => 'chat' }.each do |service, policy|
+      { 'google' => 'cloud', 'netflix' => 'media', 'telegram' => 'chat', 'twitter' => 'chat', 'facebook' => 'chat' }.each do |service, policy|
         provider = providers.fetch("#{service}_ip")
         assert_equal 'ipcidr', provider.fetch('behavior'), service
         assert provider.fetch('url').start_with?('https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/'), service
         assert_includes rules, "RULE-SET,#{service}_ip,#{policy},no-resolve"
       end
       assert_includes rules, 'RULE-SET,private_ip,DIRECT,no-resolve'
+      assert_includes rules, 'DOMAIN-SUFFIX,3gppnetwork.org,DIRECT'
       assert_includes rules, 'RULE-SET,cn_ip,china,no-resolve'
     end
   end
@@ -1159,7 +1163,11 @@ class GenerateMihomoConfigTest < Minitest::Test
         end
         rules.each do |rule|
           fields = rule.split(',')
-          target = fields[0] == 'MATCH' ? fields[1] : fields[2]
+          target = case fields[0]
+                   when 'MATCH' then fields[1]
+                   when 'AND', 'OR', 'NOT' then fields.last
+                   else fields[2]
+                   end
           assert_includes targets, target, rule
         end
         ai_policy = mode == 'simple' ? 'ai' : 'copilot'
@@ -1283,9 +1291,25 @@ class GenerateMihomoConfigTest < Minitest::Test
         )) do |config, path|
           dns = config.fetch('dns')
           policy = dns.fetch('nameserver-policy')
-          expected_domestic = ['https://1.12.12.12/dns-query#DIRECT', 'https://223.5.5.5/dns-query#DIRECT']
-          expected_foreign = ['https://1.1.1.1/dns-query#proxy', 'https://8.8.8.8/dns-query#proxy']
-          assert_equal ['https://1.12.12.12/dns-query', 'https://223.5.5.5/dns-query'], dns.fetch('default-nameserver')
+          expected_default = [
+            'https://1.12.12.12/dns-query',
+            'https://120.53.53.53/dns-query',
+            'https://223.5.5.5/dns-query',
+            'https://223.6.6.6/dns-query'
+          ]
+          expected_domestic = [
+            'https://1.12.12.12/dns-query#DIRECT',
+            'https://120.53.53.53/dns-query#DIRECT',
+            'https://223.5.5.5/dns-query#DIRECT',
+            'https://223.6.6.6/dns-query#DIRECT'
+          ]
+          expected_foreign = [
+            'https://1.1.1.1/dns-query#proxy',
+            'https://1.0.0.1/dns-query#proxy',
+            'https://8.8.8.8/dns-query#proxy',
+            'https://8.8.4.4/dns-query#proxy'
+          ]
+          assert_equal expected_default, dns.fetch('default-nameserver')
           assert_equal expected_domestic, dns.fetch('proxy-server-nameserver')
           assert_equal expected_domestic, dns.fetch('direct-nameserver')
           assert_equal(split ? expected_foreign : expected_domestic, dns.fetch('nameserver'))
@@ -1298,7 +1322,9 @@ class GenerateMihomoConfigTest < Minitest::Test
           if ai
             expected_ai = [
               'https://1.1.1.1/dns-query#ai&disable-ipv6=true&disable-qtype-65=true',
-              'https://8.8.8.8/dns-query#ai&disable-ipv6=true&disable-qtype-65=true'
+              'https://1.0.0.1/dns-query#ai&disable-ipv6=true&disable-qtype-65=true',
+              'https://8.8.8.8/dns-query#ai&disable-ipv6=true&disable-qtype-65=true',
+              'https://8.8.4.4/dns-query#ai&disable-ipv6=true&disable-qtype-65=true'
             ]
             assert_equal expected_ai, policy.fetch(ai_key)
           else
@@ -1312,7 +1338,12 @@ class GenerateMihomoConfigTest < Minitest::Test
         )) do |config, path|
           dns = config.fetch('dns')
           policy = dns.fetch('nameserver-policy')
-          expected_foreign = ['https://1.1.1.1/dns-query#proxy', 'https://8.8.8.8/dns-query#proxy']
+          expected_foreign = [
+            'https://1.1.1.1/dns-query#proxy',
+            'https://1.0.0.1/dns-query#proxy',
+            'https://8.8.8.8/dns-query#proxy',
+            'https://8.8.4.4/dns-query#proxy'
+          ]
           assert_equal ['system'], dns.fetch('default-nameserver')
           assert_equal ['system'], dns.fetch('proxy-server-nameserver')
           assert_equal ['system'], dns.fetch('direct-nameserver')
@@ -1326,7 +1357,9 @@ class GenerateMihomoConfigTest < Minitest::Test
           if ai
             expected_ai = [
               'https://1.1.1.1/dns-query#ai&disable-ipv6=true&disable-qtype-65=true',
-              'https://8.8.8.8/dns-query#ai&disable-ipv6=true&disable-qtype-65=true'
+              'https://1.0.0.1/dns-query#ai&disable-ipv6=true&disable-qtype-65=true',
+              'https://8.8.8.8/dns-query#ai&disable-ipv6=true&disable-qtype-65=true',
+              'https://8.8.4.4/dns-query#ai&disable-ipv6=true&disable-qtype-65=true'
             ]
             assert_equal expected_ai, policy.fetch(ai_key)
           else
@@ -1334,6 +1367,37 @@ class GenerateMihomoConfigTest < Minitest::Test
           end
           assert_mihomo_valid(path) if mihomo_available?
         end
+      end
+    end
+  end
+
+  def test_info_node_exclusion_ad_block_webrtc_tiktok_and_googlefcm
+    %w[simple detailed].each do |mode|
+      with_generated_config(provider_present_values.merge('group_mode' => mode)) do |config, path|
+        rules = config.fetch('rules')
+        assert_equal %w[REJECT REJECT-DROP PASS DIRECT], proxy_group(config, 'ad_block').fetch('proxies')
+        assert_equal %w[PASS REJECT-DROP REJECT DIRECT], proxy_group(config, 'webrtc').fetch('proxies')
+        assert_includes proxy_group(config, 'final').fetch('proxies'), 'webrtc'
+        assert_includes rules, 'DOMAIN,stun.l.google.com,webrtc'
+        assert_includes rules, 'AND,((NETWORK,UDP),(DST-PORT,3478/5349/5350/19302)),webrtc'
+
+        tiktok_target = mode == 'simple' ? 'media' : 'tiktok'
+        google_target = mode == 'simple' ? 'cloud' : 'google'
+        assert_includes rules, "RULE-SET,tiktok_domain,#{tiktok_target}"
+        assert_includes rules, "RULE-SET,googlefcm_domain,#{google_target}"
+        assert_operator rules.index("RULE-SET,googlefcm_domain,#{google_target}"), :<,
+                        rules.index("RULE-SET,google_domain,#{google_target}")
+        assert_includes config.fetch('dns').fetch('fake-ip-filter'), 'rule-set:googlefcm_domain'
+
+        info_samples = ['剩余流量：100GB', '套餐到期：2026-12-31', '🇺🇸 官网失联通知', '重置流量倒计时', '客服TG群']
+        real_samples = ['🇭🇰 香港 01', '🇯🇵 日本 东京 01', '🇺🇸 美国 洛杉矶 01', '🇸🇬 新加坡 01', '🇩🇪 德国 01']
+        (%w[all_nodes_auto] + REGION_GROUP_NAMES.flat_map { |name| [name, "#{name}_auto"] }).each do |group_name|
+          pattern = Regexp.new(proxy_group(config, group_name).fetch('exclude-filter'))
+          info_samples.each { |sample| assert_match pattern, sample, "#{group_name} should exclude #{sample}" }
+        end
+        all_auto_pattern = Regexp.new(proxy_group(config, 'all_nodes_auto').fetch('exclude-filter'))
+        real_samples.each { |sample| refute_match all_auto_pattern, sample }
+        assert_mihomo_valid(path) if mihomo_available?
       end
     end
   end
@@ -1360,7 +1424,8 @@ class GenerateMihomoConfigTest < Minitest::Test
         assert_equal true, sniffer.fetch('force-dns-mapping')
         assert_equal true, sniffer.fetch('parse-pure-ip')
         assert_equal [443, 8443], sniffer.fetch('sniff').fetch('QUIC').fetch('ports')
-        assert_equal [443, 8443], sniffer.fetch('sniff').fetch('TLS').fetch('ports')
+        assert_equal [443, 5228, 8443], sniffer.fetch('sniff').fetch('TLS').fetch('ports')
+        assert_includes sniffer.fetch('skip-domain'), '+.io.mi.com'
 
         rules = config.fetch('rules')
         gemini_policy = mode == 'simple' ? 'ai' : 'gemini'
@@ -1593,8 +1658,9 @@ class GenerateMihomoConfigTest < Minitest::Test
     values = empty_provider_values([]).merge('fake_ip_filter' => ['+.my-device.test', '*.lan'])
     with_generated_config(values) do |config, path|
       filters = config.fetch('dns').fetch('fake-ip-filter')
-      assert_equal 20, filters.length
+      assert_equal 21, filters.length
       assert_includes filters, 'rule-set:private'
+      assert_includes filters, 'rule-set:googlefcm_domain'
       %w[localhost *.lan *.local +.pool.ntp.org stun.*.* +.msftconnecttest.com +.my-device.test].each do |entry|
         assert_includes filters, entry
       end
@@ -1608,8 +1674,9 @@ class GenerateMihomoConfigTest < Minitest::Test
     values = empty_provider_values([]).merge('fake_ip_filter_mode' => 'compat')
     with_generated_config(values) do |config, path|
       filters = config.fetch('dns').fetch('fake-ip-filter')
-      assert_equal 90, filters.length
+      assert_equal 91, filters.length
       assert_includes filters, 'rule-set:private'
+      assert_includes filters, 'rule-set:googlefcm_domain'
       %w[music.163.com time7.*.com +.srv.nintendo.net +.nflxvideo.net *.ffxiv.com].each do |entry|
         assert_includes filters, entry
       end

@@ -153,11 +153,26 @@ class TemplateContext
     'steam' => 'game', 'epic' => 'game', 'blizzard' => 'game', 'ps' => 'game',
     'xbox' => 'game', 'nintendo' => 'game',
     'youtube' => 'media', 'netflix' => 'media', 'disney' => 'media', 'prime' => 'media',
-    'hbo' => 'media', 'twitch' => 'media', 'spotify' => 'media', 'bahamut' => 'tw',
+    'hbo' => 'media', 'twitch' => 'media', 'spotify' => 'media', 'tiktok' => 'media', 'bahamut' => 'tw',
     'telegram' => 'chat', 'discord' => 'chat', 'whatsapp' => 'chat', 'x' => 'chat',
     'github' => 'dev', 'gitlab' => 'dev', 'docker' => 'dev',
     'google' => 'cloud', 'apple' => 'cloud', 'apple_download' => 'china', 'microsoft' => 'cloud', 'onedrive' => 'cloud'
   }.freeze
+  INFO_NODE_EXCLUDE_PATTERN = '套餐|重置|剩余|到期|过期|有效期|流量|余额|官网|网址|失联|防失|订阅|账[户号]|公告|客服|售后|群组|电报群|TG群|交流群'
+  WEBRTC_STUN_DOMAINS = %w[
+    stun.l.google.com
+    stun1.l.google.com
+    stun2.l.google.com
+    stun3.l.google.com
+    stun4.l.google.com
+    stun.services.mozilla.com
+    stun.stunprotocol.org
+    global.stun.twilio.com
+    stun.nextcloud.com
+    turn.anyfirewall.com
+    turn.metrix.com
+    relay.metered.ca
+  ].freeze
   DEFAULT_EXTERNAL_UI = './Yacd-meta-gh-pages/'
   DEFAULT_EXTERNAL_UI_URL = 'https://github.com/MetaCubeX/yacd/archive/gh-pages.zip'
   # Single catalog for provider rendering and custom-name collision validation.
@@ -172,22 +187,22 @@ class TemplateContext
     'xbox_domain' => 'xbox', 'nintendo_domain' => 'nintendo', 'games_domain' => 'category-games',
     'youtube_domain' => 'youtube', 'netflix_domain' => 'netflix', 'disney_domain' => 'disney',
     'prime_domain' => 'primevideo', 'hbo_domain' => 'hbo', 'twitch_domain' => 'twitch',
-    'spotify_domain' => 'spotify', 'bilibili_domain' => 'bilibili',
+    'spotify_domain' => 'spotify', 'tiktok_domain' => 'tiktok', 'bilibili_domain' => 'bilibili',
     'biliintl_domain' => 'biliintl', 'bahamut_domain' => 'bahamut',
     'telegram_domain' => 'telegram', 'discord_domain' => 'discord',
     'whatsapp_domain' => 'whatsapp', 'twitter_domain' => 'twitter',
     'facebook_domain' => 'facebook', 'instagram_domain' => 'instagram', 'reddit_domain' => 'reddit',
     'github_domain' => 'github', 'gitlab_domain' => 'gitlab', 'docker_domain' => 'docker',
-    'google_domain' => 'google', 'google_cn_domain' => 'google-cn',
+    'googlefcm_domain' => 'googlefcm', 'google_domain' => 'google', 'google_cn_domain' => 'google-cn',
     'apple_update_domain' => 'apple-update', 'apple_domain' => 'apple', 'apple_cn_domain' => 'apple-cn',
     'microsoft_domain' => 'microsoft', 'onedrive_domain' => 'onedrive', 'ehentai_domain' => 'ehentai'
   }.freeze
   BUILTIN_IP_RULE_SOURCES = {
     'private_ip' => 'private', 'google_ip' => 'google', 'netflix_ip' => 'netflix',
-    'telegram_ip' => 'telegram', 'twitter_ip' => 'twitter', 'cn_ip' => 'cn'
+    'telegram_ip' => 'telegram', 'twitter_ip' => 'twitter', 'facebook_ip' => 'facebook', 'cn_ip' => 'cn'
   }.freeze
   BUILTIN_RULE_PROVIDER_NAMES = (BUILTIN_DOMAIN_RULE_SOURCES.keys + BUILTIN_IP_RULE_SOURCES.keys +
-                                 ['adblock_mihomo']).freeze
+                                 %w[adblock_mihomo awavenue_ads]).freeze
   # Supplemental Gemini / Google AI domains not yet covered by MetaCubeX google-gemini.mrs.
   GEMINI_EXTRA_EXACT_DOMAINS = %w[
     waa-pa.clients6.google.com
@@ -293,7 +308,12 @@ class TemplateContext
   def dns_default_nameservers
     case dns_mode
     when 'doh_ip'
-      ['https://1.12.12.12/dns-query', 'https://223.5.5.5/dns-query']
+      [
+        'https://1.12.12.12/dns-query',
+        'https://120.53.53.53/dns-query',
+        'https://223.5.5.5/dns-query',
+        'https://223.6.6.6/dns-query'
+      ]
     when 'system'
       ['system']
     else
@@ -304,7 +324,12 @@ class TemplateContext
   def dns_domestic_nameservers
     case dns_mode
     when 'doh_ip'
-      ['https://1.12.12.12/dns-query#DIRECT', 'https://223.5.5.5/dns-query#DIRECT']
+      [
+        'https://1.12.12.12/dns-query#DIRECT',
+        'https://120.53.53.53/dns-query#DIRECT',
+        'https://223.5.5.5/dns-query#DIRECT',
+        'https://223.6.6.6/dns-query#DIRECT'
+      ]
     when 'system'
       ['system']
     else
@@ -315,7 +340,12 @@ class TemplateContext
   def dns_foreign_nameservers(suffix = 'proxy')
     case dns_mode
     when 'doh_ip', 'system'
-      ["https://1.1.1.1/dns-query##{suffix}", "https://8.8.8.8/dns-query##{suffix}"]
+      [
+        "https://1.1.1.1/dns-query##{suffix}",
+        "https://1.0.0.1/dns-query##{suffix}",
+        "https://8.8.8.8/dns-query##{suffix}",
+        "https://8.8.4.4/dns-query##{suffix}"
+      ]
     else
       ["https://1.1.1.1/dns-query##{suffix}", "https://dns.google/dns-query##{suffix}"]
     end
@@ -730,7 +760,7 @@ class TemplateContext
   def ensure_rule_groups!
     regions = %w[hk jp tw sg us kr eu others]
     services = group_mode == 'detailed' ? DETAILED_GROUP_PARENTS.keys : ALWAYS_SERVICE_GROUP_NAMES
-    known = %w[default proxy my_proxy ad_block all_nodes all_nodes_auto final domestic other] +
+    known = %w[default proxy my_proxy ad_block webrtc all_nodes all_nodes_auto final domestic other] +
             SIMPLE_GROUP_NAMES + services + regions.flat_map { |name| [name, "#{name}_auto"] } +
             local_proxy_group_names + wireguard.groups.map { |group| group.fetch('name') }
     occupied_nodes = local_proxy_names + wireguard.proxies.map { |node| node.fetch('name') }
