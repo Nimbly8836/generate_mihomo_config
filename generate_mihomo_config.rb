@@ -156,7 +156,7 @@ class TemplateContext
     'hbo' => 'media', 'twitch' => 'media', 'spotify' => 'media', 'tiktok' => 'media', 'bahamut' => 'tw',
     'telegram' => 'chat', 'discord' => 'chat', 'whatsapp' => 'chat', 'x' => 'chat',
     'github' => 'dev', 'gitlab' => 'dev', 'docker' => 'dev',
-    'google' => 'cloud', 'apple' => 'cloud', 'apple_download' => 'china', 'microsoft' => 'cloud', 'onedrive' => 'cloud'
+    'google' => 'ai', 'apple' => 'cloud', 'apple_download' => 'china', 'microsoft' => 'cloud', 'onedrive' => 'cloud'
   }.freeze
   INFO_NODE_EXCLUDE_PATTERN = '套餐|重置|剩余|到期|过期|有效期|流量|余额|官网|网址|失联|防失|订阅|账[户号]|公告|客服|售后|群组|电报群|TG群|交流群'
   WEBRTC_STUN_DOMAINS = %w[
@@ -181,6 +181,10 @@ class TemplateContext
     'non_cn' => 'geolocation-!cn', 'tracker' => 'tracker',
     'openai_domain' => 'openai', 'claude_domain' => 'anthropic',
     'gemini_domain' => 'google-gemini', 'copilot_domain' => 'github-copilot',
+    'xai_domain' => 'xai', 'perplexity_domain' => 'perplexity',
+    'groq_domain' => 'groq', 'cursor_domain' => 'cursor',
+    'windsurf_domain' => 'windsurf', 'poe_domain' => 'poe',
+    'huggingface_domain' => 'huggingface', 'meta_ai_domain' => 'meta-ai',
     'ai_domain' => 'category-ai-!cn',
     'steam_cn_domain' => 'steam@cn', 'steam_domain' => 'steam', 'epic_domain' => 'epicgames',
     'blizzard_domain' => 'blizzard', 'ps_domain' => 'playstation',
@@ -215,11 +219,98 @@ class TemplateContext
     aiplatform.googleapis.com
     colab.google
     colab.research.google.com
+    jules.google
+    jules.google.com
+    idx.google.com
+    firebase.studio
+    opal.withgoogle.com
+  ].freeze
+  # Comprehensive overseas AI platforms, coding agents, API aggregators, and multimodal services.
+  AI_EXTRA_SUFFIX_DOMAINS = %w[
+    x.ai
+    grok.com
+    perplexity.ai
+    pplx.ai
+    perplexity.com
+    cursor.com
+    cursor.sh
+    cursor-cdn.com
+    cursorapi.com
+    windsurf.com
+    codeium.com
+    codeiumdata.com
+    exafunction.com
+    augmentcode.com
+    cognition.ai
+    devin.ai
+    manus.im
+    manus.ai
+    factory.ai
+    ampcode.com
+    v0.dev
+    v0.app
+    lovable.dev
+    bolt.new
+    replit.com
+    openrouter.ai
+    together.ai
+    together.xyz
+    fireworks.ai
+    replicate.com
+    replicate.delivery
+    fal.ai
+    fal.media
+    groq.com
+    cerebras.ai
+    sambanova.ai
+    deepinfra.com
+    chutes.ai
+    mistral.ai
+    cohere.com
+    cohere.ai
+    huggingface.co
+    hf.co
+    hf.space
+    poe.com
+    meta.ai
+    llama.com
+    midjourney.com
+    stability.ai
+    dreamstudio.ai
+    ideogram.ai
+    leonardo.ai
+    blackforestlabs.ai
+    bfl.ai
+    civitai.com
+    runwayml.com
+    lumalabs.ai
+    pika.art
+    suno.com
+    suno.ai
+    udio.com
+    elevenlabs.io
+    heygen.com
+    synthesia.io
+    character.ai
+    c.ai
+    genspark.ai
+    felo.ai
+    exa.ai
+    tavily.com
+    firecrawl.dev
+    gamma.app
+    langchain.com
+    langfuse.com
+    dify.ai
   ].freeze
   GEMINI_EXTRA_DNS_MATCHERS = (
     GEMINI_EXTRA_EXACT_DOMAINS +
     GEMINI_EXTRA_SUFFIX_DOMAINS.map { |domain| "+.#{domain}" }
   ).freeze
+  AI_EXTRA_RULESET_NAMES = %w[
+    xai_domain perplexity_domain groq_domain cursor_domain
+    windsurf_domain poe_domain huggingface_domain meta_ai_domain
+  ].freeze
   AI_IPV6_REJECT_RULESET_CONDITIONS = %w[
     openai_domain claude_domain gemini_domain copilot_domain ai_domain
   ].map { |name| "(RULE-SET,#{name})" }.freeze
@@ -233,10 +324,12 @@ class TemplateContext
       '(DOMAIN-SUFFIX,openai.com)',
       '(DOMAIN-SUFFIX,oaistatic.com)',
       '(DOMAIN-SUFFIX,oaiusercontent.com)',
+      '(DOMAIN-SUFFIX,sora.com)',
       '(DOMAIN-SUFFIX,anthropic.com)',
       '(DOMAIN-SUFFIX,claude.ai)',
       '(DOMAIN-SUFFIX,claude.com)',
       '(DOMAIN-SUFFIX,clau.de)',
+      '(DOMAIN-SUFFIX,claude.gg)',
       '(DOMAIN-SUFFIX,claudeusercontent.com)',
       '(DOMAIN-SUFFIX,gemini.google.com)',
       '(DOMAIN-SUFFIX,gemini.google)',
@@ -248,8 +341,11 @@ class TemplateContext
       '(DOMAIN-SUFFIX,copilot.microsoft.com)',
       '(DOMAIN-SUFFIX,copilot.com)',
       '(DOMAIN-SUFFIX,copilot.cloud.microsoft)',
-      '(DOMAIN-SUFFIX,githubcopilot.com)'
-    ]
+      '(DOMAIN-SUFFIX,githubcopilot.com)',
+      '(DOMAIN-SUFFIX,models.github.ai)'
+    ] +
+    AI_EXTRA_RULESET_NAMES.map { |name| "(RULE-SET,#{name})" } +
+    AI_EXTRA_SUFFIX_DOMAINS.map { |domain| "(DOMAIN-SUFFIX,#{domain})" }
   ).freeze
   DEFAULT_URL_TEST = {
     'url' => 'https://www.gstatic.com/generate_204',

@@ -697,7 +697,7 @@ class GenerateMihomoConfigTest < Minitest::Test
     with_generated_config(values) do |config, _output_path|
       assert_equal './custom-ui', config.fetch('external-ui')
       assert_equal 'https://example.com/custom-ui.zip', config.fetch('external-ui-url')
-      assert_equal %w[ai proxy hk jp tw sg us kr eu others DIRECT],
+      assert_equal %w[ai my_proxy proxy hk jp tw sg us kr eu others DIRECT],
                    proxy_group(config, 'openai').fetch('proxies')
     end
   end
@@ -1130,14 +1130,14 @@ class GenerateMihomoConfigTest < Minitest::Test
                    providers.fetch('awavenue_ads').fetch('url')
       assert_includes rules, 'RULE-SET,adblock_mihomo,ad_block'
       assert_includes rules, 'RULE-SET,awavenue_ads,ad_block'
-      %w[openai claude gemini copilot ai games youtube tiktok github googlefcm apple onedrive].each do |service|
+      %w[openai claude gemini copilot xai perplexity groq cursor windsurf poe huggingface meta_ai ai games youtube tiktok github googlefcm apple onedrive].each do |service|
         provider = providers.fetch("#{service}_domain")
         assert_equal 'domain', provider.fetch('behavior'), service
         assert_equal 'mrs', provider.fetch('format'), service
         assert_equal 'DIRECT', provider.fetch('proxy'), service
         assert provider.fetch('url').start_with?('https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/'), service
       end
-      { 'google' => 'cloud', 'netflix' => 'media', 'telegram' => 'chat', 'twitter' => 'chat', 'facebook' => 'chat' }.each do |service, policy|
+      { 'google' => 'ai', 'netflix' => 'media', 'telegram' => 'chat', 'twitter' => 'chat', 'facebook' => 'chat' }.each do |service, policy|
         provider = providers.fetch("#{service}_ip")
         assert_equal 'ipcidr', provider.fetch('behavior'), service
         assert provider.fetch('url').start_with?('https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/'), service
@@ -1176,7 +1176,7 @@ class GenerateMihomoConfigTest < Minitest::Test
         assert_operator rules.index("RULE-SET,copilot_domain,#{ai_policy}"), :<, rules.index('RULE-SET,ai_domain,ai')
         assert_operator rules.index("RULE-SET,onedrive_domain,#{onedrive_policy}"), :<,
                         rules.index("RULE-SET,microsoft_domain,#{microsoft_policy}")
-        { 'google' => 'cloud', 'netflix' => 'media', 'telegram' => 'chat',
+        { 'google' => 'ai', 'netflix' => 'media', 'telegram' => 'chat',
           'twitter' => 'chat' }.each do |service, parent|
           policy = if mode == 'simple'
                      parent
@@ -1382,12 +1382,34 @@ class GenerateMihomoConfigTest < Minitest::Test
         assert_includes rules, 'AND,((NETWORK,UDP),(DST-PORT,3478/5349/5350/19302)),webrtc'
 
         tiktok_target = mode == 'simple' ? 'media' : 'tiktok'
-        google_target = mode == 'simple' ? 'cloud' : 'google'
+        google_target = mode == 'simple' ? 'ai' : 'google'
         assert_includes rules, "RULE-SET,tiktok_domain,#{tiktok_target}"
         assert_includes rules, "RULE-SET,googlefcm_domain,#{google_target}"
         assert_operator rules.index("RULE-SET,googlefcm_domain,#{google_target}"), :<,
                         rules.index("RULE-SET,google_domain,#{google_target}")
+        assert_operator rules.index("RULE-SET,youtube_domain,#{mode == 'simple' ? 'media' : 'youtube'}"), :<,
+                        rules.index("RULE-SET,google_domain,#{google_target}")
         assert_includes config.fetch('dns').fetch('fake-ip-filter'), 'rule-set:googlefcm_domain'
+
+        # AI group and its detailed child groups (including google) include my_proxy.
+        ai_proxies = proxy_group(config, 'ai').fetch('proxies')
+        assert_includes ai_proxies, 'my_proxy'
+        assert_equal 'proxy', ai_proxies.first
+        if mode == 'detailed'
+          %w[openai claude gemini copilot google].each do |child|
+            child_proxies = proxy_group(config, child).fetch('proxies')
+            assert_equal 'ai', child_proxies.first, child
+            assert_includes child_proxies, 'my_proxy', child
+          end
+        end
+
+        # Comprehensive AI rulesets & fallback domains route to ai.
+        %w[xai_domain perplexity_domain groq_domain cursor_domain windsurf_domain poe_domain huggingface_domain meta_ai_domain].each do |rs|
+          assert_includes rules, "RULE-SET,#{rs},ai"
+        end
+        %w[x.ai grok.com cursor.com windsurf.com openrouter.ai mistral.ai elevenlabs.io midjourney.com suno.com].each do |domain|
+          assert_includes rules, "DOMAIN-SUFFIX,#{domain},ai"
+        end
 
         info_samples = ['剩余流量：100GB', '套餐到期：2026-12-31', '🇺🇸 官网失联通知', '重置流量倒计时', '客服TG群']
         real_samples = ['🇭🇰 香港 01', '🇯🇵 日本 东京 01', '🇺🇸 美国 洛杉矶 01', '🇸🇬 新加坡 01', '🇩🇪 德国 01']
@@ -1431,7 +1453,7 @@ class GenerateMihomoConfigTest < Minitest::Test
         gemini_policy = mode == 'simple' ? 'ai' : 'gemini'
         claude_policy = mode == 'simple' ? 'ai' : 'claude'
         copilot_policy = mode == 'simple' ? 'ai' : 'copilot'
-        google_domain_idx = rules.index("RULE-SET,google_domain,#{mode == 'simple' ? 'cloud' : 'google'}")
+        google_domain_idx = rules.index("RULE-SET,google_domain,#{mode == 'simple' ? 'ai' : 'google'}")
 
         [
           "DOMAIN,waa-pa.clients6.google.com,#{gemini_policy}",
@@ -1461,6 +1483,7 @@ class GenerateMihomoConfigTest < Minitest::Test
 
   def test_ai_ipv4_dns_is_opt_in_and_does_not_disable_global_ipv6
     key = 'rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain'
+    extra_rs_key = 'rule-set:xai_domain,perplexity_domain,groq_domain,cursor_domain,windsurf_domain,poe_domain,huggingface_domain,meta_ai_domain'
     extra_matchers = %w[
       waa-pa.clients6.google.com
       ogads-pa.clients6.google.com
@@ -1470,6 +1493,11 @@ class GenerateMihomoConfigTest < Minitest::Test
       +.aiplatform.googleapis.com
       +.colab.google
       +.colab.research.google.com
+      +.jules.google
+      +.jules.google.com
+      +.idx.google.com
+      +.firebase.studio
+      +.opal.withgoogle.com
     ]
     extra_key = extra_matchers.join(',')
     [false, true].each do |split|
@@ -1480,8 +1508,10 @@ class GenerateMihomoConfigTest < Minitest::Test
         with_generated_config(values) do |config, _path|
           baseline = config
           refute config.fetch('dns').fetch('nameserver-policy', {}).key?(key)
+          refute config.fetch('dns').fetch('nameserver-policy', {}).key?(extra_rs_key)
           refute config.fetch('dns').fetch('nameserver-policy', {}).key?(extra_key)
           refute_includes config.fetch('dns').fetch('fake-ip-filter'), key
+          refute_includes config.fetch('dns').fetch('fake-ip-filter'), extra_rs_key
           extra_matchers.each { |matcher| refute_includes config.fetch('dns').fetch('fake-ip-filter'), matcher }
         end
         with_generated_config(values.merge('ai_ipv4_only' => false)) { |config, _path| assert_equal baseline, config }
@@ -1493,9 +1523,10 @@ class GenerateMihomoConfigTest < Minitest::Test
           assert_equal baseline.fetch('dns').fetch('nameserver'), dns.fetch('nameserver')
           assert_equal true, dns.fetch('direct-nameserver-follow-policy')
           assert_includes dns.fetch('fake-ip-filter'), key
+          assert_includes dns.fetch('fake-ip-filter'), extra_rs_key
           extra_matchers.each { |matcher| assert_includes dns.fetch('fake-ip-filter'), matcher }
-          assert_equal baseline.fetch('dns').fetch('fake-ip-filter'), dns.fetch('fake-ip-filter') - [key, *extra_matchers]
-          [key, extra_key].each do |policy_key|
+          assert_equal baseline.fetch('dns').fetch('fake-ip-filter'), dns.fetch('fake-ip-filter') - [key, extra_rs_key, *extra_matchers]
+          [key, extra_rs_key, extra_key].each do |policy_key|
             dns.fetch('nameserver-policy').fetch(policy_key).each do |url|
               assert_includes url, '#ai&disable-ipv6=true&disable-qtype-65=true'
             end

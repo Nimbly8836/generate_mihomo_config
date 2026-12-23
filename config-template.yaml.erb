@@ -167,6 +167,10 @@ dns:
 <% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
       - <%= yaml_dns_entry(server) %>
 <% end -%>
+    <%= yaml_scalar("rule-set:#{TemplateContext::AI_EXTRA_RULESET_NAMES.join(',')}") %>:
+<% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
+      - <%= yaml_dns_entry(server) %>
+<% end -%>
     <%= yaml_scalar(TemplateContext::GEMINI_EXTRA_DNS_MATCHERS.join(',')) %>:
 <% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
       - <%= yaml_dns_entry(server) %>
@@ -189,6 +193,7 @@ dns:
 <% if ai_ipv4_only -%>
     # AI 使用真实 IPv4 解析，防止 IPv6 fake-IP 绕过 nameserver-policy 的 AAAA 过滤。
     - "rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain"
+    - <%= yaml_scalar("rule-set:#{TemplateContext::AI_EXTRA_RULESET_NAMES.join(',')}") %>
 <% TemplateContext::GEMINI_EXTRA_DNS_MATCHERS.each do |matcher| -%>
     - <%= yaml_scalar(matcher) %>
 <% end -%>
@@ -595,6 +600,9 @@ proxy-groups:
 <% if name == 'china' -%>
       - DIRECT
       - proxy
+<% elsif name == 'ai' -%>
+      - proxy
+      - my_proxy
 <% else -%>
       - proxy
 <% end -%>
@@ -620,7 +628,7 @@ proxy-groups:
   - name: <%= name %>
     type: select
     proxies:
-<% ([parent] + %w[proxy hk jp tw sg us kr eu others DIRECT]).uniq.each do |choice| -%>
+<% ([parent] + (parent == 'ai' ? %w[my_proxy] : []) + %w[proxy hk jp tw sg us kr eu others DIRECT]).uniq.each do |choice| -%>
       - <%= choice %>
 <% end -%>
 <% local_proxy_group_names_for(*built_in_groups).each do |custom_name| -%>
@@ -829,16 +837,23 @@ rules:
   - DOMAIN-SUFFIX,oaistatic.com,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,oaiusercontent.com,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,openai.com,<%= route.call('ai', 'openai') %>
+  - DOMAIN-SUFFIX,sora.com,<%= route.call('ai', 'openai') %>
+  - DOMAIN-SUFFIX,ai.com,<%= route.call('ai', 'openai') %>
+  - DOMAIN-SUFFIX,chat.com,<%= route.call('ai', 'openai') %>
+  - DOMAIN-SUFFIX,openai.org,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,openai.com.cdn.cloudflare.net,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,openaiapi-site.azureedge.net,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,openaicomproductionae4b.blob.core.windows.net,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,production-openaicom-storage.azureedge.net,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,anthropic.com,<%= route.call('ai', 'claude') %>
+  - DOMAIN-SUFFIX,anthropic.org,<%= route.call('ai', 'claude') %>
   - DOMAIN-SUFFIX,claude.ai,<%= route.call('ai', 'claude') %>
   - DOMAIN-SUFFIX,claude.com,<%= route.call('ai', 'claude') %>
   - DOMAIN-SUFFIX,clau.de,<%= route.call('ai', 'claude') %>
+  - DOMAIN-SUFFIX,claude.gg,<%= route.call('ai', 'claude') %>
   - DOMAIN-SUFFIX,claudeusercontent.com,<%= route.call('ai', 'claude') %>
+  - DOMAIN-SUFFIX,servd-anthropic-website.b-cdn.net,<%= route.call('ai', 'claude') %>
   # Gemini：补齐上游 google-gemini 漏掉的接口/风控/Vertex AI 域名及核心兜底域名。
 <% TemplateContext::GEMINI_EXTRA_EXACT_DOMAINS.each do |domain| -%>
   - DOMAIN,<%= domain %>,<%= route.call('ai', 'gemini') %>
@@ -881,7 +896,17 @@ rules:
   - DOMAIN-SUFFIX,copilot.com,<%= route.call('ai', 'copilot') %>
   - DOMAIN-SUFFIX,copilot.cloud.microsoft,<%= route.call('ai', 'copilot') %>
   - DOMAIN-SUFFIX,githubcopilot.com,<%= route.call('ai', 'copilot') %>
+  - DOMAIN-SUFFIX,copilot.github.com,<%= route.call('ai', 'copilot') %>
+  - DOMAIN-SUFFIX,models.github.ai,<%= route.call('ai', 'copilot') %>
+  - DOMAIN-SUFFIX,models.inference.ai.azure.com,<%= route.call('ai', 'copilot') %>
 
+  # 其他主流海外 AI 平台、编程 Agent、推理 API 与多模态服务。
+<% TemplateContext::AI_EXTRA_RULESET_NAMES.each do |name| -%>
+  - RULE-SET,<%= name %>,ai
+<% end -%>
+<% TemplateContext::AI_EXTRA_SUFFIX_DOMAINS.each do |domain| -%>
+  - DOMAIN-SUFFIX,<%= domain %>,ai
+<% end -%>
   - RULE-SET,ai_domain,ai
 
   # Steam 国内子集先于平台总集，避免国内下载被 game/steam 抢先代理。
@@ -926,9 +951,10 @@ rules:
   - RULE-SET,github_domain,<%= route.call('dev', 'github') %>
   - RULE-SET,gitlab_domain,<%= route.call('dev', 'gitlab') %>
   - RULE-SET,docker_domain,<%= route.call('dev', 'docker') %>
-  - RULE-SET,googlefcm_domain,<%= route.call('cloud', 'google') %>
-  - RULE-SET,google_domain,<%= route.call('cloud', 'google') %>
-  - RULE-SET,google_cn_domain,<%= route.call('cloud', 'google') %>
+  # Google 域名归类到 AI（置于 YouTube 等专用规则之后，避免抢占视频流量；detailed 模式走 google 子组，父级为 ai）。
+  - RULE-SET,googlefcm_domain,<%= route.call('ai', 'google') %>
+  - RULE-SET,google_domain,<%= route.call('ai', 'google') %>
+  - RULE-SET,google_cn_domain,<%= route.call('ai', 'google') %>
   # 仅系统下载/更新子集分流，其他 Apple 服务保留原有独立选择。
   - RULE-SET,apple_update_domain,apple_download
   - RULE-SET,apple_domain,apple
@@ -938,7 +964,7 @@ rules:
   - RULE-SET,ehentai_domain,adult
 
   # 恢复旧版服务 IP 分流；放在服务域名之后，避免共享 IP 抢先匹配。
-  - RULE-SET,google_ip,<%= route.call('cloud', 'google') %>,no-resolve
+  - RULE-SET,google_ip,<%= route.call('ai', 'google') %>,no-resolve
   - RULE-SET,netflix_ip,<%= route.call('media', 'netflix') %>,no-resolve
   - RULE-SET,telegram_ip,<%= route.call('chat', 'telegram') %>,no-resolve
   - RULE-SET,twitter_ip,<%= route.call('chat', 'x') %>,no-resolve

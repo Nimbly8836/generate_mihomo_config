@@ -124,7 +124,7 @@ config_overrides:
     ipv6: true
 ```
 
-此选项复用 `openai_domain / claude_domain / gemini_domain / copilot_domain / ai_domain` 五个域名规则集，以及模板额外补充的 Gemini 接口域名（如 `waa-pa.clients6.google.com`、`aiplatform.googleapis.com` 等）：
+此选项复用 `openai_domain / claude_domain / gemini_domain / copilot_domain / ai_domain` 与新增的 `xai_domain / perplexity_domain / groq_domain / cursor_domain / windsurf_domain / poe_domain / huggingface_domain / meta_ai_domain` 等 AI 域名规则集，以及模板额外补充的 Gemini 和海外 AI/Agent/API 域名（如 `waa-pa.clients6.google.com`、`aiplatform.googleapis.com`、`openrouter.ai`、`midjourney.com` 等）：
 
 - 用 `nameserver-policy` 为匹配域名指定带 `disable-ipv6=true` 的 DoH，过滤 AAAA；同时设置 `disable-qtype-65=true`，过滤可能包含 `ipv6hint` 的 HTTPS DNS 记录（不是禁用 HTTPS 网站）。使用 Cloudflare / Google DoH，经 `#ai` 查询；不会被国内 DNS 策略或旧版 fallback 抢先。即使关闭普通 DNS 分流，该 AI 专用策略仍经 ai 出站。
 - 将同一组 AI 域名加入 blacklist 型 `fake-ip-filter`，使它们走真实 IPv4 解析。仅添加 nameserver-policy 不够：IPv6 fake-IP 合成可能绕过上游 AAAA 过滤。
@@ -165,8 +165,7 @@ Web 不添加 `age-secret-key` 或其他高级 provider 选项；需要时在 YA
 返回的 `/s/<随机令牌>` 是完整配置订阅，**不是 `proxy-providers` 的节点列表**。把它导入支持完整配置订阅的客户端。
 链接持有者可以读取其中的所有密码、订阅地址和 WG 私钥；链接不具备任何管理权限。不要公开分享。
 
-- **我的配置订阅**：按名称和更新时间选择配置。浏览器持有随机身份（HttpOnly Cookie，无注册、密码或指纹），只能管理自己的订阅；公开只读链接不能获取源文件。
-- **编辑源配置**：把上次发布的 `values.yaml` 加载到 YAML 编辑器；即使原先通过表单创建，也统一通过 YAML 编辑，不做表单反向转换。修改后重新生成并检查预览，再点击 **更新原订阅**，URL 保持不变；也可 **另存为新订阅**。
+- **我的订阅（独立工作台 Tab）**：当浏览器存在已发布订阅时，顶部自动展示第 3 个主 Tab「我的订阅 (N)」（桌面端左右分栏、手机端顶部胶囊快切），点击任意订阅即可原地编辑源配置并按 `Ctrl/Cmd+S` 或点 **保存更新** 生效，链接保持不变；重命名、预览/下载成品、另存为新订阅、重置链接与删除收拢在 `⋯` 菜单中。新设备尚无订阅时，可点右上角「恢复订阅」粘贴 64 位恢复码同步。
 - 生成预览不会保存修改；发布绑定本次成功生成的源文件和成品，不读取生成后继续修改的表单/编辑器。每份订阅只保留最后一次发布内容，**没有自动保存、草稿箱或历史版本**。
 - v2 订阅若未保存源文件，会提示手动补录 `values.yaml` 后重新生成并更新，不会从成品反推源文件。**升级前旧版订阅/恢复码不兼容 v2**，请先离线导出后另行导入发布。
 - **更多操作**：重命名、用最新生成配置更新选中订阅、重置链接或删除。重置/删除需确认，旧 URL 立即返回 404；已下载的配置无法远程撤回。
@@ -185,9 +184,8 @@ Web 不添加 `age-secret-key` 或其他高级 provider 选项；需要时在 YA
 
 - **语法高亮**：key、字符串、数字、布尔/null、注释分别着色，配色跟随页面明/暗主题。
 - **提示**：悬停 key 显示 Schema 说明和可选值；`Ctrl+Space` 触发补全。编辑器下方列出全部错误/警告，点击即可跳到对应行。
-- **折叠**：工具栏提供“全部收起 / 全部展开 / 只看顶层”，行号旁的箭头可折叠单个区块。
-- **手机 / 触屏原生文本模式**：在手机等粗指针触屏设备上自动启用原生 `<textarea>` 文本模式，支持系统长按水滴手柄多选、全选、剪切/复制/粘贴（并兼容内网 HTTP 复制降级），同时保留实时配置校验与点击错误跳转；工具栏提供「原生文本模式 / 代码高亮模式」随时切换。
-- **其他**：全选、复制选中/当前行、一键复制全部、格式化（按钮或 `Shift+Alt+F`）、`Tab` / `Shift+Tab` 调整缩进、`Esc` 返回生成按钮。
+- **精简图标工具栏**：常用操作（全选、复制全部、原生文本/代码高亮切换、放大编辑）以简洁 SVG 图标呈现，悬停即显示中文提示；查找、格式化、折叠/展开、自动换行、复制选中/当前行和查看参考示例收拢在 `⋯` 工具菜单中。
+- **手机 / 触屏原生文本模式**：在手机等粗指针触屏设备上自动启用原生 `<textarea>` 文本模式，支持系统长按水滴手柄多选、全选、剪切/复制/粘贴（并兼容内网 HTTP 复制降级），同时保留实时配置校验与点击错误跳转。
 
 校验范围：values 顶层字段使用项目 Schema（未知 key 会警告）；`config_overrides` 使用社区维护的 Clash.Meta/Mihomo Schema，只检查类型和枚举值（如 `tun.stack`），**不会**标出其中的未知 key。配置仍以生成时的校验为准。
 切换输入模式不会清空当前页面的编辑内容；生成和编辑都不会自动保存输入。需要保留时，请主动发布或更新配置订阅。
@@ -677,12 +675,12 @@ github → dev → proxy → ...
 
 详细组包括：
 
-- AI：`openai`、`claude`、`gemini`、`copilot`
+- AI：`openai`、`claude`、`gemini`、`copilot`、`google`（`ai` 及这些 AI 详细子组均包含 `my_proxy` 选项）
 - Game：`steam`、`epic`、`blizzard`、`ps`、`xbox`、`nintendo`
-- Media：`youtube`、`netflix`、`disney`、`prime`、`hbo`、`twitch`、`spotify`
+- Media：`youtube`、`netflix`、`disney`、`prime`、`hbo`、`twitch`、`spotify`、`tiktok`
 - Chat：`telegram`、`discord`、`whatsapp`、`x`
 - Dev：`github`、`gitlab`、`docker`
-- Cloud：`google`、`apple`、`microsoft`、`onedrive`（`apple` 在 simple 模式中也保留）
+- Cloud：`apple`、`microsoft`、`onedrive`（`apple` 在 simple 模式中也保留）
 
 ### 默认代理出口与升级检查
 
@@ -738,20 +736,20 @@ others
 
 ## 规则来源
 
-默认提供 **53 个独立更新的规则提供者**，不是把少量手写域名当作全部覆盖。
+默认提供 **65 个独立更新的规则提供者**，不是把少量手写域名当作全部覆盖。
 服务规则主要来自 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)，广告另保留旧版的
 [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters)。
 
 | 类别 | 内置 provider | 说明 |
 | --- | --- | --- |
 | 基础域名 | `ads`、`private`、`cn`、`non_cn`、`tracker` | 保留原有入口 |
-| AI | `openai_domain`、`claude_domain`、`gemini_domain`、`copilot_domain`、`ai_domain` | 专用集优先；综合集还覆盖 Cursor、Perplexity 等 |
+| AI / Google | `openai_domain`、`claude_domain`、`gemini_domain`、`copilot_domain`、`xai_domain`、`perplexity_domain`、`groq_domain`、`cursor_domain`、`windsurf_domain`、`poe_domain`、`huggingface_domain`、`meta_ai_domain`、`ai_domain`、`googlefcm_domain`、`google_domain`、`google_cn_domain` | 专用 AI 集 + 综合 AI 集 + 模板补充域名；Google 域名/IP 归入 `ai`（detailed 模式下归入 `google` → `ai`），且位于 `youtube_domain` 之后以免影响 YouTube 归类 |
 | 游戏 | `steam_cn_domain`、`steam_domain`、`epic_domain`、`blizzard_domain`、`ps_domain`、`xbox_domain`、`nintendo_domain`、`games_domain` | 平台集 + 游戏综合集 |
-| 媒体 | `youtube_domain`、`netflix_domain`、`disney_domain`、`prime_domain`、`hbo_domain`、`twitch_domain`、`spotify_domain`、`bilibili_domain`、`biliintl_domain`、`bahamut_domain` | 保留国内/海外媒体的匹配覆盖 |
+| 媒体 | `youtube_domain`、`netflix_domain`、`disney_domain`、`prime_domain`、`hbo_domain`、`twitch_domain`、`spotify_domain`、`tiktok_domain`、`bilibili_domain`、`biliintl_domain`、`bahamut_domain` | 保留国内/海外媒体的匹配覆盖 |
 | 通信 | `telegram_domain`、`discord_domain`、`whatsapp_domain`、`twitter_domain`、`facebook_domain`、`instagram_domain`、`reddit_domain` | 按 simple/detailed 路由到父组或服务组 |
-| 开发/云服务 | `github_domain`、`gitlab_domain`、`docker_domain`、`google_domain`、`google_cn_domain`、`apple_update_domain`、`apple_domain`、`apple_cn_domain`、`microsoft_domain`、`onedrive_domain` | OneDrive 先于 Microsoft；AI 先于 Google/GitHub |
+| 开发/云服务 | `github_domain`、`gitlab_domain`、`docker_domain`、`apple_update_domain`、`apple_domain`、`apple_cn_domain`、`microsoft_domain`、`onedrive_domain` | OneDrive 先于 Microsoft；AI 先于 GitHub |
 | 成人内容 | `ehentai_domain` | 路由到 `adult` |
-| IP | `private_ip`、`google_ip`、`netflix_ip`、`telegram_ip`、`twitter_ip`、`cn_ip` | `behavior: ipcidr`，恢复旧版服务 IP 覆盖 |
+| IP | `private_ip`、`google_ip`、`netflix_ip`、`telegram_ip`、`twitter_ip`、`cn_ip` | `behavior: ipcidr`，其中 `google_ip` 归入 `ai` / `google` |
 | 广告聚合 | `adblock_mihomo` | 217heidai 同系列 MRS 版，与 `ads` 一起进入 `ad_block` |
 
 MetaCubeX 的域名集使用 `meta/geo/geosite/*.mrs`，IP 集使用 `meta/geo/geoip/*.mrs`，每 24 小时刷新；

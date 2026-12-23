@@ -3,7 +3,9 @@
 
 const BUILTIN_RULE_PROVIDER_NAMES = new Set([
   'ads', 'private', 'cn', 'non_cn', 'tracker',
-  'openai_domain', 'claude_domain', 'gemini_domain', 'copilot_domain', 'ai_domain',
+  'openai_domain', 'claude_domain', 'gemini_domain', 'copilot_domain',
+  'xai_domain', 'perplexity_domain', 'groq_domain', 'cursor_domain',
+  'windsurf_domain', 'poe_domain', 'huggingface_domain', 'meta_ai_domain', 'ai_domain',
   'steam_cn_domain', 'steam_domain', 'epic_domain', 'blizzard_domain', 'ps_domain',
   'xbox_domain', 'nintendo_domain', 'games_domain',
   'youtube_domain', 'netflix_domain', 'disney_domain', 'prime_domain', 'hbo_domain',

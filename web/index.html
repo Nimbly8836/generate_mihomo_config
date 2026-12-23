@@ -34,7 +34,15 @@
     }
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    body { margin: 0; background: var(--background); color: var(--foreground); }
+    html, body { background: var(--background); color: var(--foreground); }
+    body { margin: 0; }
+    /* 30-degree diagonal blinds View Transition: disable default cross-fade and control stack order for open/close. */
+    ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+    ::view-transition-old(root) { z-index: 1; }
+    ::view-transition-new(root) { z-index: 2; }
+    :root.theme-transition-reverse::view-transition-old(root) { z-index: 2; }
+    :root.theme-transition-reverse::view-transition-new(root) { z-index: 1; }
+    :root.theme-switching, :root.theme-switching * { transition: none !important; }
     .app-shell { max-width: 1120px; margin: 0 auto; padding: 36px 28px 28px; }
     .page-header { padding-bottom: 0; margin-bottom: 20px; }
     .titlebar, .brand { display: flex; align-items: center; gap: 14px; }
@@ -49,19 +57,13 @@
     a:hover { text-decoration-color: currentColor; }
     .hint { color: var(--muted-foreground); font-size: 13px; line-height: 1.75; overflow-wrap: anywhere; }
     code { padding: 2px 5px; border-radius: 4px; background: var(--muted); color: var(--foreground); font: .92em ui-monospace, monospace; overflow-wrap: anywhere; }
-    .workspace-bar { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
-    .mode-switch { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 -1px -12px; }
-    #top-subscriptions { min-height: 36px; margin-bottom: 7px; padding: 6px 13px; border-radius: 8px; background: var(--card); font-size: 13px; font-weight: 500; }
-    .mode-switch svg, #top-subscriptions svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .75; }
-    .count-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--muted); border: 1px solid var(--border); color: var(--foreground); font-size: 11px; font-weight: 600; }
-    .editing-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--ring); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); }
-    .editing-banner-main { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; min-width: 0; }
-    .editing-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); font-size: 11px; font-weight: 600; }
-    .editing-dirty { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--warning-background); border: 1px solid var(--warning); color: var(--warning); font-size: 11px; font-weight: 500; }
-    .editing-warning { display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 6px; background: var(--warning-background); color: var(--warning); font-size: 12px; }
-    .editing-banner-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .editing-banner-actions button, .btn-inline { min-height: 32px; padding: 4px 10px; font-size: 12px; }
-    #editing-copy-feedback { font-size: 12px; color: var(--success); }
+    .workspace-bar { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+    .mode-switch { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 -1px -12px; max-width: calc(100% + 12px); overflow-x: auto; }
+    .mode-switch svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .75; }
+    #recover-entry { min-height: 32px; margin-bottom: 6px; padding: 4px 10px; border-color: transparent; background: transparent; color: var(--muted-foreground); font-size: 13px; font-weight: 500; flex-shrink: 0; }
+    #recover-entry:hover:not(:disabled) { color: var(--foreground); background: var(--muted); border-color: var(--border); }
+    .count-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--muted); border: 1px solid var(--border); color: var(--foreground); font-size: 11px; font-weight: 600; line-height: 1; }
+    .mode-switch button.active .count-pill { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
     button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 7px; background: var(--card); color: var(--foreground); font-size: 13px; font-weight: 500; line-height: 1.5; font-family: inherit; cursor: pointer; transition: background-color .15s, border-color .15s; }
     button:hover:not(:disabled) { background: var(--accent); }
     button:disabled { opacity: .45; cursor: not-allowed; }
@@ -141,43 +143,59 @@
     .save-feedback button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
     #status { flex-basis: 100%; margin: 0; padding: 12px 14px; border: 1px solid var(--destructive); border-radius: 7px; background: var(--destructive-background); color: var(--destructive); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.7 ui-monospace, monospace; }
     .page-footer { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11px; }
-    #subscription-dialog { width: min(840px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); overflow: auto; }
     #result-dialog, #reference-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); overflow: auto; }
-    #subscription-dialog::backdrop, #result-dialog::backdrop, #reference-dialog::backdrop { background: var(--overlay); }
+    #result-dialog::backdrop, #reference-dialog::backdrop { background: var(--overlay); }
     .dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .dialog-title-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .sub-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 14px 0 12px; }
-    .sub-toolbar input { flex: 1 1 220px; max-width: 360px; min-height: 36px; padding: 6px 11px; font-size: 13px; }
-    .sub-cards { display: flex; flex-direction: column; gap: 12px; max-height: min(52dvh, 440px); overflow: auto; margin: 14px 0; padding-right: 2px; }
-    .sub-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); transition: border-color .15s; }
-    .sub-card:hover { border-color: var(--ring); }
-    .sub-card.is-editing { border-color: var(--primary); }
-    .sub-card-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
-    .sub-card-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
-    .sub-card-name { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-    .sub-card-time { font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
-    .sub-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; }
-    .sub-badge-editing { background: var(--primary); color: var(--primary-foreground); }
+    .sub-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+    .sub-workspace.has-sidebar { grid-template-columns: 236px minmax(0, 1fr); }
+    #sub-sidebar { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); min-width: 0; }
+    .sub-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+    .sub-sidebar-head h2 { font-size: 13px; color: var(--muted-foreground); font-weight: 600; }
+    #subscription-search-bar { display: flex; flex-direction: column; gap: 4px; }
+    #subscription-search-bar input { min-height: 34px; padding: 5px 10px; font-size: 13px; }
+    #subscription-filter-hint { margin: 0; font-size: 11px; }
+    .sub-nav-list { display: flex; flex-direction: column; gap: 4px; max-height: min(56dvh, 480px); overflow-y: auto; }
+    .sub-nav-item { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; min-height: 0; padding: 9px 11px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--foreground); text-align: left; font-weight: 400; }
+    .sub-nav-item:hover:not(:disabled) { background: var(--muted); border-color: transparent; }
+    .sub-nav-item.is-active { background: var(--accent); border-color: var(--border); border-left: 3px solid var(--primary); font-weight: 500; }
+    .sub-nav-title-row { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+    .sub-nav-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .sub-nav-time { font-size: 11px; color: var(--muted-foreground); }
+    .sub-dirty-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); flex-shrink: 0; }
+    .sub-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 500; }
+    .sub-badge-dirty { background: var(--warning-background); color: var(--warning); }
     .sub-badge-legacy { background: var(--warning-background); border: 1px solid var(--warning); color: var(--warning); }
-    .sub-rename-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .sub-rename-row input { flex: 1 1 200px; min-height: 34px; padding: 5px 10px; font-size: 13px; }
-    .sub-rename-row button { min-height: 34px; padding: 5px 12px; font-size: 12px; }
-    .sub-card-url-row { display: flex; align-items: center; gap: 8px; }
-    .sub-url-input { flex: 1; min-height: 34px !important; padding: 5px 10px !important; font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace !important; color: var(--muted-foreground) !important; background: var(--muted) !important; }
-    .sub-card-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-    .sub-card-group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .sub-card button { min-height: 32px; padding: 4px 12px; font-size: 12px; }
+    .sub-editor-header { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .sub-editor-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; }
+    .sub-header-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 200px; }
+    .sub-title-view { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+    .sub-title-view h2 { font-size: 16px; overflow-wrap: anywhere; }
+    .sub-active-meta { margin: 0; font-size: 12px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sub-rename-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .sub-rename-row input { flex: 1 1 180px; max-width: 300px; min-height: 32px; padding: 4px 10px; font-size: 13px; }
+    .sub-rename-row button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+    .sub-header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .sub-header-actions > button { min-height: 34px; padding: 5px 12px; font-size: 13px; }
+    .sub-header-actions > button svg { width: 14px; height: 14px; }
     .btn-danger { color: var(--destructive); background: transparent; }
     .btn-danger:hover:not(:disabled) { background: var(--destructive-background); border-color: var(--destructive); }
-    .sub-empty { margin: 14px 0; padding: 24px 18px; border: 1px dashed var(--border); border-radius: 10px; background: var(--background); text-align: center; }
-    .sub-empty p { margin: 0 0 12px; }
-    .recovery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 8px; }
-    .recovery-box { padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); display: flex; flex-direction: column; gap: 10px; }
+    .sub-empty { padding: 28px 20px; border: 1px dashed var(--border); border-radius: 10px; background: var(--background); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .sub-empty p { margin: 0; max-width: 440px; }
+    #sub-sidebar #recovery-settings { margin: 4px 0 0; padding: 0 10px; background: var(--background); }
+    #sub-sidebar #recovery-settings > summary { padding: 9px 0; font-size: 12px; }
+    #sub-empty-recovery { width: 100%; max-width: 620px; text-align: left; margin-top: 4px; }
+    .recovery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
+    #sub-sidebar .recovery-grid { grid-template-columns: minmax(0, 1fr); }
+    .recovery-box { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); display: flex; flex-direction: column; gap: 8px; }
     .recovery-box h3 { margin: 0; font-size: 13px; font-weight: 600; }
-    .recovery-box label { margin: 0; }
-    .recovery-box .hint { margin: 0; font-size: 12px; line-height: 1.6; }
-    .recovery-footnote { margin: 12px 0 0; font-size: 11px; }
-    #subscription-message { margin: 10px 0 0; }
+    .recovery-box label { margin: 0; font-size: 12px; }
+    .recovery-box .hint { margin: 0; font-size: 11.5px; line-height: 1.55; }
+    .recovery-box .action-buttons button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+    .recovery-footnote { margin: 10px 0 0; font-size: 11px; }
+    #subscription-message { margin: 0; padding: 8px 12px; border-radius: 6px; background: var(--muted); color: var(--foreground); font-size: 12px; }
+    #subscription-message.is-error { background: var(--destructive-background); color: var(--destructive); border: 1px solid var(--destructive); }
+    #subscription-message.is-success { background: var(--success-background); color: var(--success); border: 1px solid var(--success); }
+    #sub-legacy-notice { margin: 0; padding: 8px 12px; border-radius: 6px; background: var(--warning-background); border: 1px solid var(--warning); color: var(--warning); font-size: 12px; }
     #result-config, #reference-values { height: min(45dvh, 360px); min-height: 160px; resize: none; }
     .editor-header { justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
     #monaco-editor:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -187,11 +205,33 @@
     .monaco-scrollable-element > .scrollbar.vertical:hover > .slider, .monaco-scrollable-element > .scrollbar.vertical > .slider.active { left: 1px !important; width: 6px !important; }
     .monaco-scrollable-element > .scrollbar.horizontal > .slider { top: 2px !important; height: 4px !important; transition: height .12s, top .12s; }
     .monaco-scrollable-element > .scrollbar.horizontal:hover > .slider, .monaco-scrollable-element > .scrollbar.horizontal > .slider.active { top: 1px !important; height: 6px !important; }
-    .editor-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
-    .editor-toolbar button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
-    .editor-toolbar button[aria-pressed="true"] { background: var(--accent); border-color: var(--ring); }
+    .editor-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 8px; }
+    .icon-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--muted-foreground); cursor: pointer; }
+    .icon-btn:hover:not(:disabled) { background: var(--muted); border-color: var(--border); color: var(--foreground); }
+    .icon-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--ring); color: var(--foreground); }
+    .icon-btn svg { width: 16px; height: 16px; pointer-events: none; }
+    .icon-btn-sm { width: 26px; height: 26px; min-height: 26px; }
+    .icon-btn-sm svg { width: 14px; height: 14px; }
+    /* Crisp hover tooltip for icon buttons (disabled on touch-only screens to avoid sticky tooltips). */
+    @media (hover: hover) {
+      [data-tooltip]::after { content: attr(data-tooltip); position: absolute; left: 50%; bottom: calc(100% + 7px); transform: translateX(-50%) translateY(2px); padding: 4px 8px; border-radius: 5px; background: var(--foreground); color: var(--background); font-size: 11px; font-weight: 500; line-height: 1.3; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s ease, transform .12s ease; z-index: 40; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
+      [data-tooltip]:hover::after, [data-tooltip]:focus-visible::after { opacity: 1; transform: translateX(-50%) translateY(0); }
+    }
+    .popover-menu { position: relative; margin: 0; padding: 0; border: 0; }
+    .popover-menu > summary { list-style: none; padding: 0; }
+    .popover-menu > summary::-webkit-details-marker { display: none; }
+    .popover-menu[open] { padding-bottom: 0; }
+    .popover-menu[open] > summary { background: var(--accent); border-color: var(--ring); color: var(--foreground); }
+    .popover-panel { position: absolute; right: 0; top: calc(100% + 6px); min-width: 176px; padding: 5px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); box-shadow: 0 8px 24px rgba(0, 0, 0, .22); z-index: 50; display: flex; flex-direction: column; gap: 2px; }
+    .editor-toolbar .popover-panel { left: 0; right: auto; }
+    .popover-panel button { justify-content: space-between; width: 100%; min-height: 32px; padding: 5px 10px; border: 0; border-radius: 5px; background: transparent; color: var(--foreground); font-size: 12.5px; font-weight: 400; text-align: left; }
+    .popover-panel button:hover:not(:disabled) { background: var(--muted); }
+    .popover-panel button[aria-pressed="true"]::after { content: '✓'; color: var(--foreground); font-weight: 600; }
+    .popover-panel button.btn-danger { color: var(--destructive); }
+    .popover-panel button.btn-danger:hover:not(:disabled) { background: var(--destructive-background); }
+    .popover-sep { height: 1px; margin: 3px 4px; background: var(--border); }
     .editor-toolbar .spacer { flex: 1; min-width: 8px; }
-    #yaml-problem-count { font-size: 12px; color: var(--muted-foreground); background: transparent; border: 0; min-height: 28px; padding: 2px 6px; cursor: pointer; }
+    #yaml-problem-count { position: relative; font-size: 12px; color: var(--muted-foreground); background: transparent; border: 0; min-height: 28px; padding: 2px 8px; cursor: pointer; }
     #yaml-problem-count:hover:not(:disabled) { background: var(--muted); }
     #yaml-problem-count.has-error { color: var(--destructive); }
     .editor-statusbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 4px 2px; font-size: 12px; color: var(--muted-foreground); }
@@ -205,12 +245,24 @@
     #yaml-problems .warning .badge { color: #d97706; }
     #yaml-problems .where { flex-shrink: 0; color: var(--muted-foreground); }
     #file-editor.editor-expanded { position: fixed; inset: 0; z-index: 1000; padding: 16px; background: var(--background); display: flex; flex-direction: column; }
-    #file-editor.editor-expanded > section { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 18px; }
+    #file-editor.editor-expanded .sub-workspace { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr); }
+    #file-editor.editor-expanded #sub-sidebar { display: none; }
+    #file-editor.editor-expanded #editor-card { flex: 1; height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 18px; }
+    #file-editor.editor-expanded #editor-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     #file-editor.editor-expanded .editor-header { margin-bottom: 10px; }
     #file-editor.editor-expanded #monaco-editor, #file-editor.editor-expanded #file-values { flex: 1; min-height: 240px; height: auto; }
     #file-editor.editor-expanded #yaml-problems { max-height: 160px; flex-shrink: 0; }
     .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+    .published-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
     #copy-message { margin-bottom: 0; }
+    @media (max-width: 840px) {
+      .sub-workspace.has-sidebar { grid-template-columns: minmax(0, 1fr); }
+      #sub-sidebar { padding: 12px 14px; }
+      .sub-nav-list { flex-direction: row; overflow-x: auto; max-height: none; gap: 6px; padding-bottom: 2px; }
+      .sub-nav-item { width: auto; flex: 0 0 auto; max-width: 190px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--background); }
+      .sub-nav-item.is-active { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); border-left-width: 1px; }
+      .sub-nav-time { display: none; }
+    }
     @media (max-width: 760px) {
       .app-shell { padding: 24px 16px; }
       section { padding: 20px; }
@@ -219,7 +271,7 @@
       .action-buttons { width: 100%; }
       .action-buttons button { flex: 1; }
       .recovery-grid { grid-template-columns: minmax(0, 1fr); }
-      .editor-toolbar button { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+      .icon-btn { width: 36px; height: 36px; min-height: 36px; }
       #file-editor.plain-editor-mode #file-values { font-size: 16px; height: min(58dvh, 520px); }
     }
     @media (max-width: 480px) {
@@ -228,14 +280,14 @@
       section { padding: 18px; }
       .entry-card { padding: 14px; }
       :where(input, textarea, select):not(:where(.monaco-editor *)) { font-size: 16px; }
-      .workspace-bar { flex-direction: column; align-items: stretch; gap: 10px; }
-      .mode-switch { display: flex; width: 100%; margin-left: 0; }
-      .mode-switch button { flex: 1; padding: 9px 10px 11px; font-size: 13px; }
-      #top-subscriptions { width: 100%; margin-bottom: 0; order: -1; }
-      #subscription-dialog, #result-dialog, #reference-dialog { padding: 18px; }
-      #monaco-editor { height: 560px; }
+      .workspace-bar { flex-wrap: wrap; align-items: center; gap: 6px; }
+      .mode-switch { display: flex; flex: 1; margin-left: 0; }
+      .mode-switch button { flex: 1; padding: 9px 8px 11px; font-size: 13px; white-space: nowrap; }
+      #result-dialog, #reference-dialog { padding: 18px; }
+      #monaco-editor { height: 520px; }
       .dialog-actions button { flex: 1; }
-      .sub-card-url-row { flex-direction: column; align-items: stretch; }
+      .sub-header-actions { width: 100%; }
+      .sub-header-actions > button { flex: 1; }
     }
     @media (prefers-reduced-motion: reduce) { button, .mode-switch button::after { transition: none; } }
   </style>
@@ -253,24 +305,11 @@
     <div class="mode-switch" role="tablist" aria-label="配置输入方式">
       <button type="button" id="form-mode" class="active" role="tab" aria-selected="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/><circle cx="5.5" cy="4" r="1.3" fill="var(--background)"/><circle cx="10.5" cy="8" r="1.3" fill="var(--background)"/><circle cx="6.5" cy="12" r="1.3" fill="var(--background)"/></svg>直接填写参数</button>
       <button type="button" id="file-mode" role="tab" aria-selected="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5M9 3.5 7 12.5"/></svg>编辑配置文件</button>
+      <button type="button" id="subscriptions-mode" role="tab" aria-selected="false" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5 8 2.5l5.5 3L8 8.5l-5.5-3Z"/><path d="M2.5 8.5 8 11.5l5.5-3M2.5 11.5 8 14.5l5.5-3"/></svg>我的订阅<span id="subscriptions-tab-count" class="count-pill" hidden></span></button>
     </div>
-    <button type="button" id="top-subscriptions"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5 8 2.5l5.5 3L8 8.5l-5.5-3Z"/><path d="M2.5 8.5 8 11.5l5.5-3M2.5 11.5 8 14.5l5.5-3"/></svg>我的配置订阅<span id="top-subscriptions-count" class="count-pill" hidden></span></button>
+    <button type="button" id="recover-entry">恢复订阅</button>
   </div>
   <form id="form">
-    <div id="editing-state" class="editing-banner" hidden>
-      <div class="editing-banner-main">
-        <span class="editing-badge">编辑中</span>
-        <strong id="editing-name"></strong>
-        <span id="editing-dirty" class="editing-dirty" hidden>有未保存修改</span>
-        <span id="editing-mode-warning" class="editing-warning" hidden>当前在简化填写页，直接更新会覆盖原有高级配置 <button id="back-to-yaml" type="button" class="btn-inline">回到配置文件</button></span>
-        <span id="editing-copy-feedback" role="status" aria-live="polite" hidden></span>
-      </div>
-      <div class="editing-banner-actions">
-        <button id="editing-copy-url" type="button" hidden>复制链接</button>
-        <button id="editing-switch" type="button">切换订阅</button>
-        <button id="exit-editing" type="button">退出编辑</button>
-      </div>
-    </div>
     <fieldset id="form-editor" aria-label="配置参数">
       <div class="sections">
       <section id="subscriptions">
@@ -365,22 +404,117 @@
       </details>
       </div>
     </fieldset>
-    <div id="file-editor" hidden><section><header class="section-header editor-header"><div><h2>高级配置文件</h2><p class="hint">适合熟悉配置语法的用户直接编辑完整参数，实时检查拼写和格式错误。修改不会自动保存，刷新页面会丢失未发布的改动。</p></div><button id="open-reference" type="button">查看参考示例</button></header><div class="editor-toolbar" role="toolbar" aria-label="编辑器操作"><button type="button" id="toggle-plain-editor" aria-pressed="false" title="在原生文本编辑（支持手机长按多选与系统复制）与代码高亮编辑之间切换">原生文本</button><button type="button" id="select-all-yaml" title="选中全部配置内容">全选</button><button type="button" id="find-yaml" data-monaco-only title="查找与替换（Cmd/Ctrl+F）">查找</button><button type="button" id="copy-selection-yaml" title="复制已选中的内容；未选中时直接复制当前行">复制选中/当前行</button><button type="button" id="copy-all-yaml" title="一键复制全部配置">复制全部</button><button type="button" id="toggle-wrap" aria-pressed="true" title="自动换行，避免触摸板或手机拖动选区时横向失控滚动">自动换行</button><button type="button" id="fold-all" data-monaco-only title="折叠全部（Cmd/Ctrl+K Cmd/Ctrl+0）">全部收起</button><button type="button" id="unfold-all" data-monaco-only title="展开全部（Cmd/Ctrl+K Cmd/Ctrl+J）">全部展开</button><button type="button" id="fold-top" data-monaco-only title="只显示顶层配置项">只看顶层</button><button type="button" id="format-yaml" data-monaco-only title="格式化（Shift+Alt+F）">格式化</button><button type="button" id="toggle-expand" aria-pressed="false" title="全屏放大编辑，按 Esc 退出">放大编辑</button><span class="spacer"></span><button type="button" id="yaml-problem-count" role="status" aria-live="polite" title="点击跳转到下一条问题"></button></div><div id="monaco-editor" aria-label="完整配置文件编辑器"></div><textarea id="file-values" aria-label="完整配置内容" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="soft"></textarea><div class="editor-statusbar"><span id="yaml-cursor-status">第 1 行，第 1 列</span><span id="yaml-copy-status" role="status" aria-live="polite"></span></div><ul id="yaml-problems" aria-label="配置问题列表" hidden></ul><p id="editor-usage-hint" class="hint">已针对触摸板与手机优化；触屏设备默认使用原生文本框，支持系统长按多选与复制，也可随时切换代码高亮模式。点击下方问题可直接跳转定位。</p></section></div>
-    <div class="form-actions"><p id="actions-hint" class="hint">填好订阅链接后点击生成，可下载或发布为固定订阅导入客户端。</p><div class="action-buttons"><button id="my-subscriptions" type="button">我的配置订阅</button><button id="generate" type="submit">生成配置</button><button id="save-subscription" type="button" hidden>生成并更新订阅</button></div><div id="save-feedback" class="save-feedback" role="status" aria-live="polite" hidden><span id="save-feedback-text"></span><div class="save-feedback-actions"><button id="save-feedback-copy" type="button">复制链接</button><button id="save-feedback-preview" type="button">查看配置</button></div></div><pre id="status" role="alert" hidden></pre></div>
+    <div id="file-editor" hidden>
+      <div id="sub-workspace" class="sub-workspace">
+        <aside id="sub-sidebar" aria-label="已发布订阅列表" hidden>
+          <div id="sub-sidebar-head" class="sub-sidebar-head"><h2>我的配置订阅</h2><span id="subscription-count" class="count-pill" hidden></span></div>
+          <div id="subscription-search-bar" hidden><input id="subscription-search" type="search" placeholder="搜索订阅名称…" aria-label="搜索订阅名称"><span id="subscription-filter-hint" class="hint"></span></div>
+          <div id="subscription-list" class="sub-nav-list" role="list" aria-label="已发布配置"></div>
+          <details id="recovery-settings"><summary>同步与恢复码</summary>
+            <div class="recovery-grid">
+              <div class="recovery-box">
+                <h3>备份恢复码</h3>
+                <p class="hint">无需注册账号。复制并妥善保存，换设备导入即可继续管理这些订阅。</p>
+                <label>我的恢复码<input id="recovery-code" readonly autocomplete="off" spellcheck="false"></label>
+                <div class="action-buttons"><button id="copy-recovery" type="button" disabled>复制</button><button id="rotate-recovery" type="button">重置</button></div>
+              </div>
+              <div class="recovery-box">
+                <h3>从其他设备恢复</h3>
+                <p class="hint">粘贴 64 位恢复码即可同步已有订阅，不影响其他设备。</p>
+                <label>导入恢复码<input id="import-code" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" placeholder="粘贴 64 位恢复码"></label>
+                <div class="action-buttons"><button id="import-recovery" type="button">恢复身份</button></div>
+              </div>
+            </div>
+            <p id="storage-security-hint" class="hint recovery-footnote">所有配置、名称与链接均加密保存（v2 格式）。登录状态最长保持一年；若浏览器记录与恢复码同时丢失，服务器无法找回管理权限。</p>
+          </details>
+        </aside>
+        <section id="editor-card">
+          <header id="file-mode-header" class="section-header editor-header"><div><h2>高级配置文件</h2><p class="hint">直接编辑完整 values.yaml，实时检查拼写和格式错误。修改不会自动保存。</p></div></header>
+          <header id="sub-mode-header" class="sub-editor-header" hidden>
+            <div class="sub-editor-top">
+              <div class="sub-header-info">
+                <div id="sub-title-view" class="sub-title-view">
+                  <h2 id="sub-active-name"></h2>
+                  <button type="button" id="sub-rename-trigger" class="icon-btn icon-btn-sm" data-tooltip="重命名" title="重命名" aria-label="重命名"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 2.5a1.5 1.5 0 0 1 2.1 2.1L5.2 13l-2.7.6.6-2.7 8.4-8.4Z"/></svg></button>
+                  <span id="sub-dirty-badge" class="sub-badge sub-badge-dirty" hidden>未保存</span>
+                  <span id="sub-legacy-badge" class="sub-badge sub-badge-legacy" hidden>未保存源文件</span>
+                </div>
+                <div id="sub-rename-row" class="sub-rename-row" hidden>
+                  <input id="sub-rename-input" type="text" maxlength="80" placeholder="输入新的订阅名称" aria-label="订阅名称">
+                  <button type="button" id="sub-rename-save" class="btn-primary">保存</button>
+                  <button type="button" id="sub-rename-cancel">取消</button>
+                </div>
+                <p id="sub-active-meta" class="sub-active-meta"></p>
+              </div>
+              <div class="sub-header-actions">
+                <button type="button" id="sub-copy-url"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg><span id="sub-copy-url-label">复制链接</span></button>
+                <button type="button" id="save-subscription" class="btn-primary">保存更新</button>
+                <details id="sub-more-menu" class="popover-menu">
+                  <summary class="icon-btn" data-tooltip="更多操作" title="更多操作" aria-label="更多操作"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.8" cy="8" r="1.2"/></svg></summary>
+                  <div class="popover-panel" role="menu">
+                    <button type="button" id="sub-preview-btn" role="menuitem">预览 / 下载成品配置</button>
+                    <button type="button" id="sub-rename-menu-btn" role="menuitem">重命名</button>
+                    <button type="button" id="sub-save-as-new" role="menuitem">另存为新订阅</button>
+                    <div class="popover-sep"></div>
+                    <button type="button" id="sub-reset-url" role="menuitem">重置订阅链接</button>
+                    <button type="button" id="sub-delete-btn" class="btn-danger" role="menuitem">删除订阅</button>
+                  </div>
+                </details>
+              </div>
+            </div>
+            <p id="sub-legacy-notice" hidden></p>
+            <p id="subscription-message" role="status" aria-live="polite" hidden></p>
+          </header>
+          <div id="sub-empty-pane" class="sub-empty" hidden>
+            <p id="subscription-empty-text" class="hint">还没有已发布的配置订阅。生成配置后点击「发布为订阅」，或粘贴其他设备的 64 位恢复码同步。</p>
+            <div class="action-buttons"><button type="button" id="empty-go-create" class="btn-primary">去新建配置</button><button type="button" id="empty-import-recovery">导入恢复码</button></div>
+            <p id="sub-empty-message" class="hint" role="status" aria-live="polite" hidden></p>
+          </div>
+          <div id="editor-body">
+            <div class="editor-toolbar" role="toolbar" aria-label="编辑器操作">
+              <button type="button" id="select-all-yaml" class="icon-btn" data-tooltip="全选" title="全选" aria-label="全选"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5V3.5a1 1 0 0 1 1-1H5M11 2.5h1.5a1 1 0 0 1 1 1V5M13.5 11v1.5a1 1 0 0 1-1 1H11M5 13.5H3.5a1 1 0 0 1-1-1V11"/><path d="M5.5 6.5h5M5.5 9.5h5"/></svg></button>
+              <button type="button" id="copy-all-yaml" class="icon-btn" data-tooltip="复制全部" title="复制全部" aria-label="复制全部"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg></button>
+              <button type="button" id="toggle-plain-editor" class="icon-btn" aria-pressed="false" data-tooltip="切换到原生文本模式" title="切换到原生文本模式" aria-label="切换原生文本模式"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6.5"/></svg></button>
+              <button type="button" id="toggle-expand" class="icon-btn" aria-pressed="false" data-tooltip="放大编辑" title="放大编辑（Esc 退出）" aria-label="放大编辑"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg></button>
+              <details id="editor-more-menu" class="popover-menu">
+                <summary class="icon-btn" data-tooltip="更多工具" title="更多工具" aria-label="更多工具"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.8" cy="8" r="1.2"/></svg></summary>
+                <div class="popover-panel" role="menu">
+                  <button type="button" id="copy-selection-yaml" role="menuitem">复制选中 / 当前行</button>
+                  <button type="button" id="find-yaml" data-monaco-only role="menuitem">查找与替换</button>
+                  <button type="button" id="toggle-wrap" aria-pressed="true" role="menuitem">自动换行</button>
+                  <button type="button" id="format-yaml" data-monaco-only role="menuitem">格式化 YAML</button>
+                  <button type="button" id="fold-all" data-monaco-only role="menuitem">全部收起</button>
+                  <button type="button" id="unfold-all" data-monaco-only role="menuitem">全部展开</button>
+                  <button type="button" id="fold-top" data-monaco-only role="menuitem">只看顶层</button>
+                  <div class="popover-sep"></div>
+                  <button type="button" id="open-reference" role="menuitem">查看参考示例</button>
+                </div>
+              </details>
+              <span class="spacer"></span>
+              <button type="button" id="yaml-problem-count" data-tooltip="点击跳转到下一条问题" role="status" aria-live="polite" title="点击跳转到下一条问题"></button>
+            </div>
+            <div id="monaco-editor" aria-label="完整配置文件编辑器"></div>
+            <textarea id="file-values" aria-label="完整配置内容" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="soft"></textarea>
+            <div class="editor-statusbar"><span id="yaml-cursor-status">第 1 行，第 1 列</span><span id="yaml-copy-status" role="status" aria-live="polite"></span></div>
+            <ul id="yaml-problems" aria-label="配置问题列表" hidden></ul>
+            <p id="editor-usage-hint" class="hint">图标悬停可查看功能说明；手机默认原生文本框，支持长按多选与复制。</p>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div id="form-actions" class="form-actions"><p id="actions-hint" class="hint">填好订阅链接后点击生成，可下载或发布为固定订阅导入客户端。</p><div class="action-buttons"><button id="generate" type="submit">生成配置</button></div><pre id="status" role="alert" hidden></pre></div>
   </form>
   <footer class="page-footer">仅生成配置文件 · 实际代理连接由你的 Mihomo 客户端处理</footer>
   </main>
 
   <dialog id="result-dialog" aria-labelledby="result-title" aria-describedby="result-note">
     <div class="dialog-header"><h2 id="result-title">配置已生成</h2><button id="close-result" type="button" autofocus>关闭</button></div>
-    <p id="result-note" class="hint">可以直接下载或复制使用，也可以点击「发布订阅」生成固定订阅链接导入客户端。内容可能含密钥，请妥善保管。</p>
+    <p id="result-note" class="hint">可直接下载或复制使用，或发布为固定订阅链接导入客户端。内容可能含密钥，请妥善保管。</p>
     <label for="result-config">生成的配置文件</label>
     <textarea id="result-config" readonly wrap="off" spellcheck="false"></textarea>
-    <label>给这份订阅起个名字（发布订阅时使用）<input id="publish-name" maxlength="80" placeholder="例如：家里电脑、手机日常"></label>
-    <p id="result-editing-hint" class="hint" hidden></p>
-    <div class="dialog-actions"><button id="result-subscriptions" type="button">我的配置订阅</button><button id="publish" type="button" disabled>发布订阅</button><button id="publish-new" type="button" hidden disabled>另存为新订阅</button><button id="copy-config" type="button">复制配置</button><button id="download" type="button" disabled>下载配置</button></div>
-    <p class="hint">发布后会保存本次配置，以后随时可在「我的配置订阅」里修改并更新，客户端里的订阅链接无需重新导入。请仅将订阅链接分享给可信设备。</p>
-    <div id="published" hidden><label>固定订阅链接（复制到 Mihomo 客户端导入）<input id="published-url" readonly></label><button id="copy-published" type="button">复制链接</button></div>
+    <label id="publish-name-field">给这份订阅起个名字（发布订阅时使用）<input id="publish-name" maxlength="80" placeholder="例如：家里电脑、手机日常"></label>
+    <div class="dialog-actions"><button id="publish" type="button" disabled>发布为订阅</button><button id="copy-config" type="button">复制配置</button><button id="download" type="button" disabled>下载配置</button></div>
+    <div id="published" hidden><label>固定订阅链接（复制到 Mihomo 客户端导入）<input id="published-url" readonly></label><div class="published-actions"><button id="copy-published" type="button">复制链接</button><button id="goto-subscriptions" type="button">前往「我的订阅」管理</button></div></div>
     <p id="publish-message" class="hint" role="status" hidden></p>
     <p id="copy-message" class="hint" role="status" aria-live="polite" hidden></p>
   </dialog>
@@ -391,35 +525,6 @@
     <textarea id="reference-values" aria-label="参考配置示例" readonly wrap="off" spellcheck="false"></textarea>
     <div class="dialog-actions"><button id="copy-reference" type="button" disabled>复制参考配置</button></div>
     <p id="reference-message" class="hint" role="status" aria-live="polite" hidden></p>
-  </dialog>
-
-  <dialog id="subscription-dialog" aria-labelledby="subscription-title">
-    <div class="dialog-header"><div class="dialog-title-group"><h2 id="subscription-title">我的配置订阅</h2><span id="subscription-count" class="count-pill" hidden></span></div><button id="close-subscriptions" type="button">关闭</button></div>
-    <p class="hint">点「编辑配置」即可修改，改完按 <code>Ctrl/Cmd+S</code> 或点「生成并更新订阅」立即生效，客户端里的订阅链接不用换。</p>
-    <div id="subscription-search-bar" class="sub-toolbar" hidden><input id="subscription-search" type="search" placeholder="搜索订阅名称…" aria-label="搜索订阅名称"><span id="subscription-filter-hint" class="hint"></span></div>
-    <div id="subscription-list" class="sub-cards" role="list" aria-label="已发布配置"></div>
-    <div id="subscription-empty" class="sub-empty" hidden>
-      <p id="subscription-empty-text" class="hint">还没有已发布的订阅。在主页面填好订阅链接并生成配置后，点击「发布订阅」即可获得固定链接。</p>
-      <button id="empty-import-recovery" type="button">从其他设备导入恢复码</button>
-    </div>
-    <p id="subscription-message" class="hint" role="status" aria-live="polite" hidden></p>
-    <details id="recovery-settings"><summary>换设备同步 / 备份恢复码</summary>
-      <div class="recovery-grid">
-        <div class="recovery-box">
-          <h3>备份恢复码</h3>
-          <p class="hint">无需注册账号。复制并妥善保存这串恢复码，换浏览器或换设备后导入即可继续管理这些订阅。</p>
-          <label>我的恢复码（请离线保存）<input id="recovery-code" readonly autocomplete="off" spellcheck="false"></label>
-          <div class="action-buttons"><button id="copy-recovery" type="button" disabled>复制恢复码</button><button id="rotate-recovery" type="button">重置恢复码</button></div>
-        </div>
-        <div class="recovery-box">
-          <h3>从其他设备恢复</h3>
-          <p class="hint">清理浏览器数据或换新设备后，粘贴 64 位恢复码即可同步已有订阅，不会影响其他设备登录。</p>
-          <label>导入恢复码<input id="import-code" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" placeholder="粘贴 64 位恢复码"></label>
-          <div class="action-buttons"><button id="import-recovery" type="button">恢复身份</button></div>
-        </div>
-      </div>
-      <p id="storage-security-hint" class="hint recovery-footnote">所有配置、名称与链接均加密保存（v2 格式不兼容旧版数据）。登录状态最长保持一年；如果浏览器记录和恢复码同时丢失，服务器无法找回管理权限，但已生成的订阅链接仍可正常供客户端更新。</p>
-    </details>
   </dialog>
 
   <template id="provider-template">
@@ -487,10 +592,12 @@
     </fieldset>
   </template>
 
+  <script src="/theme.js"></script>
   <script src="/assets/monaco/editor.js"></script>
   <script>
     const form = document.querySelector('#form'), formEditor = document.querySelector('#form-editor'), fileEditor = document.querySelector('#file-editor'), fileValues = document.querySelector('#file-values'), monacoHost = document.querySelector('#monaco-editor'), status = document.querySelector('#status');
-    const formMode = document.querySelector('#form-mode'), fileMode = document.querySelector('#file-mode'), themeToggle = document.querySelector('#theme-toggle'), generate = document.querySelector('#generate'), download = document.querySelector('#download');
+    const formMode = document.querySelector('#form-mode'), fileMode = document.querySelector('#file-mode'), subscriptionsMode = document.querySelector('#subscriptions-mode'), recoverEntry = document.querySelector('#recover-entry');
+    const formActions = document.querySelector('#form-actions'), themeToggle = document.querySelector('#theme-toggle'), generate = document.querySelector('#generate'), download = document.querySelector('#download');
     const resultDialog = document.querySelector('#result-dialog'), resultConfig = document.querySelector('#result-config'), copyConfig = document.querySelector('#copy-config'), copyMessage = document.querySelector('#copy-message');
     const referenceButton = document.querySelector('#open-reference'), referenceDialog = document.querySelector('#reference-dialog'), referenceValues = document.querySelector('#reference-values'), referenceCopy = document.querySelector('#copy-reference'), referenceMessage = document.querySelector('#reference-message');
     let yamlEditor = null, subscriptionGroupSequence = 0;
@@ -505,11 +612,12 @@
         if (details.contains(event.target)) details.open = true;
       }
     }, true);
-    let config = '', mode = localStorage.getItem('mihomo-mode') || 'form';
+    const savedMode = localStorage.getItem('mihomo-mode');
+    let config = '', mode = (savedMode === 'file' ? 'file' : 'form');
     const defaultFileValues = 'proxy_providers: []\nlocal_proxies: []\nwireguard: []\ncustom_rule_providers: []\nlocal_rules: []\nproxy_rules: []\ndirect_rules: []\ngroup_rules: {}\n';
-    let lastLoadedSource = defaultFileValues;
+    let fileDraft = defaultFileValues, subscriptionDraft = '', lastLoadedSource = '';
     let subscriptionRows = [], subscriptionBusy = false, snapshotVersion = 0, subscriptionsLoaded = false;
-    let generatedSource = '', generatedTarget = null, editingSubscription = null, renamingSubscriptionId = null;
+    let generatedSource = '', editingSubscription = null, isRenamingActive = false, sourceLoadVersion = 0;
     const regions = ['hk', 'jp', 'tw', 'sg', 'us', 'kr', 'eu', 'others'];
     const baseGroups = ['default', 'proxy', 'my_proxy', 'ad_block', 'webrtc', 'ai', 'game', 'media', 'chat', 'dev', 'cloud', 'apple', 'apple_download', 'bahamut', 'download', 'adult', 'china', 'other', 'final', 'domestic', 'all_nodes', ...regions];
     const detailedGroups = ['openai', 'claude', 'gemini', 'copilot', 'steam', 'epic', 'blizzard', 'ps', 'xbox', 'nintendo', 'youtube', 'netflix', 'disney', 'prime', 'hbo', 'twitch', 'spotify', 'tiktok', 'telegram', 'discord', 'whatsapp', 'x', 'github', 'gitlab', 'docker', 'google', 'microsoft', 'onedrive'];
@@ -518,9 +626,36 @@
     const textAt = (data, key, index) => String(data.getAll(key)[index] || '').trim();
     const validName = name => /^[a-z][a-z0-9_-]*$/.test(name);
 
-    function setTheme(theme) { const light = theme === 'light'; document.documentElement.classList.toggle('light', light); localStorage.setItem('mihomo-theme', theme); themeToggle.textContent = light ? '🌙' : '☀️'; themeToggle.title = light ? '切换到黑夜模式' : '切换到白天模式'; themeToggle.setAttribute('aria-label', themeToggle.title); if (typeof MihomoMonacoEditor !== 'undefined') MihomoMonacoEditor.setTheme(light); }
-    themeToggle.onclick = () => setTheme(document.documentElement.classList.contains('light') ? 'dark' : 'light');
-    setTheme(localStorage.getItem('mihomo-theme') || 'dark');
+    function applyThemeUi(resolved) {
+      const light = resolved === 'light';
+      themeToggle.textContent = light ? '🌙' : '☀️';
+      themeToggle.title = light ? '切换到黑夜模式' : '切换到白天模式';
+      themeToggle.setAttribute('aria-label', themeToggle.title);
+      if (typeof MihomoMonacoEditor !== 'undefined') MihomoMonacoEditor.setTheme(light);
+    }
+    const themeController = typeof ThemeController !== 'undefined'
+      ? ThemeController.createThemeController({
+          storageKey: 'mihomo-theme',
+          defaultPreference: 'dark',
+          duration: 1050,
+          onApply: applyThemeUi
+        })
+      : {
+          init() {
+            const saved = localStorage.getItem('mihomo-theme') || 'dark';
+            const light = saved === 'light';
+            document.documentElement.classList.toggle('light', light);
+            applyThemeUi(light ? 'light' : 'dark');
+          },
+          toggleTheme() {
+            const light = !document.documentElement.classList.contains('light');
+            document.documentElement.classList.toggle('light', light);
+            localStorage.setItem('mihomo-theme', light ? 'light' : 'dark');
+            applyThemeUi(light ? 'light' : 'dark');
+          }
+        };
+    themeController.init();
+    themeToggle.onclick = () => themeController.toggleTheme(themeToggle);
     fileValues.value = defaultFileValues;
     let editorExpanded = false, plainWrapEnabled = true, plainProblems = [], plainProblemIndex = -1, plainLintTimer = null;
     function isMobileTouchDevice() {
@@ -531,23 +666,55 @@
     }
     let plainEditorMode = isMobileTouchDevice();
     const toggleWrapButton = document.querySelector('#toggle-wrap'), toggleExpandButton = document.querySelector('#toggle-expand'), togglePlainEditorButton = document.querySelector('#toggle-plain-editor'), editorUsageHint = document.querySelector('#editor-usage-hint');
+    const editorMoreMenu = document.querySelector('#editor-more-menu'), subMoreMenu = document.querySelector('#sub-more-menu');
     const yamlCursorStatus = document.querySelector('#yaml-cursor-status'), yamlCopyStatus = document.querySelector('#yaml-copy-status');
+    function setButtonTooltip(button, label) {
+      if (!button) return;
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      (button.dataset ||= {}).tooltip = label;
+    }
+    function closePopovers() {
+      if (editorMoreMenu) editorMoreMenu.open = false;
+      if (subMoreMenu) subMoreMenu.open = false;
+    }
+    document.addEventListener?.('click', event => {
+      for (const menu of [editorMoreMenu, subMoreMenu]) {
+        if (menu?.open && !menu.contains?.(event.target)) menu.open = false;
+      }
+    });
     function currentYamlText() { return plainEditorMode ? fileValues.value : (yamlEditor?.getValue?.() ?? fileValues.value); }
+    function setEditorContent(text) {
+      fileValues.value = text;
+      if (yamlEditor && !plainEditorMode) yamlEditor.setValue(text);
+      if (plainEditorMode) {
+        runPlainValidation();
+        renderYamlCursor(plainCursorInfo());
+      }
+    }
     function focusYamlEditor() { if (plainEditorMode || !yamlEditor) fileValues.focus(); else yamlEditor.focus(); }
-    function isEditorDirty() { return currentYamlText() !== lastLoadedSource; }
+    function isSubscriptionDirty() {
+      if (!editingSubscription) return false;
+      const text = mode === 'subscriptions' ? currentYamlText() : subscriptionDraft;
+      return text !== lastLoadedSource;
+    }
     function updateEditingUi() {
-      const editing = Boolean(editingSubscription);
-      document.querySelector('#editing-state').hidden = !editing;
-      document.querySelector('#editing-name').textContent = editingSubscription?.name || '';
-      document.querySelector('#editing-dirty').hidden = !(editing && isEditorDirty());
-      document.querySelector('#editing-mode-warning').hidden = !(editing && mode === 'form');
-      document.querySelector('#editing-copy-url').hidden = !(editing && editingSubscription.url);
-      document.querySelector('#save-subscription').hidden = !editing;
-      generate.classList.toggle('secondary-action', editing);
-      if (!generate.disabled) generate.textContent = editing ? '生成预览' : '生成配置';
-      document.querySelector('#actions-hint').textContent = editing
-        ? `正在编辑「${editingSubscription.name}」· 可直接更新订阅（Ctrl/Cmd+S）或先预览配置`
-        : '填好订阅链接后点击生成，可下载或发布为固定订阅导入客户端。';
+      const subTab = mode === 'subscriptions';
+      const hasSub = subTab && Boolean(editingSubscription);
+      const dirty = isSubscriptionDirty();
+      const dirtyBadge = document.querySelector('#sub-dirty-badge');
+      if (dirtyBadge) dirtyBadge.hidden = !(hasSub && dirty);
+      const legacyBadge = document.querySelector('#sub-legacy-badge');
+      if (legacyBadge) legacyBadge.hidden = !(hasSub && editingSubscription.has_source === false);
+      const activeName = document.querySelector('#sub-active-name');
+      if (activeName && hasSub) activeName.textContent = editingSubscription.name || '未命名配置';
+      const activeMeta = document.querySelector('#sub-active-meta');
+      if (activeMeta && hasSub) {
+        const updatedText = editingSubscription.updated_at ? `更新于 ${formatUpdatedAt(editingSubscription.updated_at)}` : '';
+        activeMeta.textContent = [updatedText, editingSubscription.url || ''].filter(Boolean).join(' · ');
+        activeMeta.title = editingSubscription.url || '';
+      }
+      if (subTab && subscriptionRows.length) renderSubscriptionNav();
     }
     function plainCursorInfo() {
       const text = String(fileValues.value || '');
@@ -601,15 +768,15 @@
     }
     function syncPlainEditorUi() {
       fileEditor.classList.toggle('plain-editor-mode', plainEditorMode);
-      togglePlainEditorButton.textContent = plainEditorMode ? '代码高亮模式' : '原生文本模式';
+      setButtonTooltip(togglePlainEditorButton, plainEditorMode ? '切换到代码高亮模式' : '切换到原生文本模式');
       togglePlainEditorButton.setAttribute('aria-pressed', String(plainEditorMode));
       toggleWrapButton.setAttribute('aria-pressed', String(plainEditorMode ? plainWrapEnabled : (yamlEditor?.isWordWrap?.() ?? true)));
       fileValues.wrap = plainWrapEnabled ? 'soft' : 'off';
       fileValues.classList.toggle('no-wrap', !plainWrapEnabled);
       if (editorUsageHint) {
         editorUsageHint.textContent = plainEditorMode
-          ? '当前为原生文本模式（适合手机/触屏）：支持系统长按拖动手柄多选、复制与粘贴，同时保留实时校验与点击错误跳转。'
-          : '已针对触摸板优化选区；未选中时按 Cmd/Ctrl+C 或点「复制选中/当前行」可直接复制整行。手机端可点「原生文本模式」获得系统多选复制体验。';
+          ? '当前为原生文本模式（适合手机/触屏）：支持系统长按多选与复制，保留实时校验与点击错误跳转。'
+          : '图标悬停可看功能说明；触屏设备可点上方文本图标切到原生文本模式，点击下方问题可跳转定位。';
       }
     }
     function setPlainEditorMode(next, shouldFocus = false) {
@@ -630,6 +797,8 @@
       }
     }
     fileValues.oninput = () => {
+      if (mode === 'subscriptions') subscriptionDraft = fileValues.value;
+      else if (mode === 'file') fileDraft = fileValues.value;
       updateEditingUi();
       if (plainEditorMode) {
         renderYamlCursor(plainCursorInfo());
@@ -642,7 +811,7 @@
     function setEditorExpanded(next) {
       editorExpanded = Boolean(next);
       fileEditor.classList.toggle('editor-expanded', editorExpanded);
-      toggleExpandButton.textContent = editorExpanded ? '退出放大' : '放大编辑';
+      setButtonTooltip(toggleExpandButton, editorExpanded ? '退出放大' : '放大编辑');
       toggleExpandButton.setAttribute('aria-pressed', String(editorExpanded));
       if (!plainEditorMode) yamlEditor?.layout?.();
     }
@@ -695,8 +864,13 @@
         yamlEditor = MihomoMonacoEditor.create(
           monacoHost,
           fileValues.value,
-          value => { fileValues.value = value; updateEditingUi(); },
-          () => { if (editorExpanded) { setEditorExpanded(false); yamlEditor?.focus?.(); } else generate.focus(); },
+          value => {
+            fileValues.value = value;
+            if (mode === 'subscriptions') subscriptionDraft = value;
+            else if (mode === 'file') fileDraft = value;
+            updateEditingUi();
+          },
+          () => { if (editorExpanded) { setEditorExpanded(false); yamlEditor?.focus?.(); } else if (mode === 'subscriptions') saveSubscriptionButton.focus(); else generate.focus(); },
           renderYamlProblems,
           renderYamlCursor
         );
@@ -709,7 +883,12 @@
           screenReaderLabel: 'values.yaml 配置编辑器',
           extraKeys: { Tab: 'indentMore', 'Shift-Tab': 'indentLess', Esc: () => generate.focus() }
         });
-        yamlEditor.on('change', () => { yamlEditor.save(); updateEditingUi(); });
+        yamlEditor.on('change', () => {
+          yamlEditor.save();
+          if (mode === 'subscriptions') subscriptionDraft = fileValues.value;
+          else if (mode === 'file') fileDraft = fileValues.value;
+          updateEditingUi();
+        });
       }
       yamlEditor?.layout?.();
       yamlEditor?.refresh?.();
@@ -746,8 +925,9 @@
         yamlEditor?.selectAll?.();
       }
     };
-    document.querySelector('#find-yaml').onclick = () => yamlEditor?.find?.();
+    document.querySelector('#find-yaml').onclick = () => { closePopovers(); yamlEditor?.find?.(); };
     document.querySelector('#copy-selection-yaml').onclick = () => {
+      closePopovers();
       const info = plainEditorMode ? plainSelectionOrLine() : yamlEditor?.getSelectionOrLine?.();
       if (info && info.text !== undefined) {
         return copyEditorText(info.text, info.isSelection ? `已复制选中内容（${info.text.length} 字符）。` : `已复制第 ${info.lineNumber} 行。`);
@@ -756,6 +936,7 @@
     };
     document.querySelector('#copy-all-yaml').onclick = () => copyEditorText(currentYamlText(), '已复制全部配置。');
     toggleWrapButton.onclick = () => {
+      closePopovers();
       if (plainEditorMode) {
         plainWrapEnabled = !plainWrapEnabled;
         fileValues.wrap = plainWrapEnabled ? 'soft' : 'off';
@@ -766,10 +947,10 @@
       const wrapped = yamlEditor?.toggleWordWrap?.();
       if (typeof wrapped === 'boolean') toggleWrapButton.setAttribute('aria-pressed', String(wrapped));
     };
-    document.querySelector('#fold-all').onclick = () => yamlEditor?.foldAll?.();
-    document.querySelector('#unfold-all').onclick = () => yamlEditor?.unfoldAll?.();
-    document.querySelector('#fold-top').onclick = () => yamlEditor?.foldToTopLevel?.();
-    document.querySelector('#format-yaml').onclick = () => yamlEditor?.format?.();
+    document.querySelector('#fold-all').onclick = () => { closePopovers(); yamlEditor?.foldAll?.(); };
+    document.querySelector('#unfold-all').onclick = () => { closePopovers(); yamlEditor?.unfoldAll?.(); };
+    document.querySelector('#fold-top').onclick = () => { closePopovers(); yamlEditor?.foldToTopLevel?.(); };
+    document.querySelector('#format-yaml').onclick = () => { closePopovers(); yamlEditor?.format?.(); };
     toggleExpandButton.onclick = () => { setEditorExpanded(!editorExpanded); focusYamlEditor(); };
     yamlProblemCount.onclick = () => {
       if (plainEditorMode) {
@@ -780,20 +961,52 @@
       }
       yamlEditor?.nextProblem?.();
     };
+    function syncWorkspaceVisibility() {
+      const isForm = mode === 'form', isFile = mode === 'file', isSub = mode === 'subscriptions';
+      const hasSubs = subscriptionRows.length > 0;
+      const hasActiveSub = isSub && hasSubs && Boolean(editingSubscription);
+      formEditor.hidden = !isForm;
+      formEditor.disabled = !isForm;
+      fileEditor.hidden = isForm;
+      formActions.hidden = isSub;
+      formMode.classList.toggle('active', isForm);
+      fileMode.classList.toggle('active', isFile);
+      subscriptionsMode.classList.toggle('active', isSub);
+      formMode.setAttribute('aria-selected', String(isForm));
+      fileMode.setAttribute('aria-selected', String(isFile));
+      subscriptionsMode.setAttribute('aria-selected', String(isSub));
+      subscriptionsMode.hidden = !hasSubs && !isSub;
+      recoverEntry.hidden = hasSubs || isSub;
+      document.querySelector('#sub-workspace').classList.toggle('has-sidebar', isSub && hasSubs);
+      document.querySelector('#sub-sidebar').hidden = !isSub;
+      document.querySelector('#sub-sidebar-head').hidden = !hasSubs;
+      document.querySelector('#subscription-list').hidden = !hasSubs;
+      if (!hasSubs) document.querySelector('#subscription-search-bar').hidden = true;
+      document.querySelector('#file-mode-header').hidden = !isFile;
+      document.querySelector('#sub-mode-header').hidden = !hasActiveSub;
+      document.querySelector('#sub-empty-pane').hidden = !(isSub && !hasSubs);
+      document.querySelector('#editor-body').hidden = isSub && !hasSubs;
+    }
     function setMode(next) {
+      const previous = mode;
+      if (previous === 'file') fileDraft = currentYamlText();
+      else if (previous === 'subscriptions' && editingSubscription) subscriptionDraft = currentYamlText();
       mode = next;
-      localStorage.setItem('mihomo-mode', mode);
-      const file = mode === 'file';
-      if (!file && editorExpanded) setEditorExpanded(false);
-      formEditor.hidden = file;
-      formEditor.disabled = file;
-      fileEditor.hidden = !file;
-      formMode.classList.toggle('active', !file);
-      fileMode.classList.toggle('active', file);
-      formMode.setAttribute('aria-selected', String(!file));
-      fileMode.setAttribute('aria-selected', String(file));
-      if (file) refreshYamlEditor();
-      else updateGroupHelp();
+      if (mode === 'form' || mode === 'file' || (mode === 'subscriptions' && subscriptionRows.length > 0)) {
+        localStorage.setItem('mihomo-mode', mode);
+      }
+      if (mode === 'form' && editorExpanded) setEditorExpanded(false);
+      closePopovers();
+      syncWorkspaceVisibility();
+      if (mode === 'file') {
+        if (previous === 'subscriptions') setEditorContent(fileDraft);
+        refreshYamlEditor();
+      } else if (mode === 'subscriptions') {
+        if (previous !== 'subscriptions' && editingSubscription) setEditorContent(subscriptionDraft);
+        if (subscriptionRows.length > 0) refreshYamlEditor();
+      } else {
+        updateGroupHelp();
+      }
       updateEditingUi();
     }
     formMode.onclick = () => setMode('form');
@@ -1057,9 +1270,9 @@
     }
     form.onsubmit = async event => {
       event.preventDefault(); generate.disabled = true; download.disabled = true;
-      config = ''; generatedSource = ''; generatedTarget = null; resultConfig.value = '';
-      const generation = ++snapshotVersion, target = editingSubscription && {...editingSubscription};
-      clearPublished(); clearSaveFeedback(); syncSubscriptionButtons();
+      config = ''; generatedSource = ''; resultConfig.value = '';
+      const generation = ++snapshotVersion;
+      clearPublished(); syncSubscriptionButtons();
       generate.textContent = '生成中…'; status.hidden = true; status.textContent = '';
       try {
         const values = mode === 'file' ? currentYamlText() : valuesFromForm();
@@ -1070,7 +1283,7 @@
         if (typeof result.config !== 'string' || !result.config.trim()) throw new Error('生成结果为空');
         config = result.config;
         generatedSource = typeof result.source === 'string' ? result.source : (typeof values === 'string' ? values : JSON.stringify(values, null, 2));
-        generatedTarget = target; publishName.value = target?.name || publishName.value || '我的配置';
+        publishName.value = publishName.value || '我的配置';
         download.disabled = false; syncSubscriptionButtons();
         resultConfig.value = config;
         copyMessage.textContent = ''; copyMessage.hidden = true;
@@ -1079,7 +1292,7 @@
       finally {
         if (generation === snapshotVersion) {
           generate.disabled = false;
-          generate.textContent = editingSubscription ? '生成预览' : '生成配置';
+          generate.textContent = '生成配置';
           syncSubscriptionButtons();
         }
       }
@@ -1092,12 +1305,12 @@
     download.onclick = () => {
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([config], {type: 'application/yaml'}));
-      link.download = downloadFilename(publishName.value || generatedTarget?.name || editingSubscription?.name);
+      link.download = downloadFilename(mode === 'subscriptions' ? editingSubscription?.name : publishName.value);
       link.click();
       if (typeof setTimeout === 'function') setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     };
     document.querySelector('#close-result').onclick = () => resultDialog.close();
-    resultDialog.onclose = () => generate.focus();
+    resultDialog.onclose = () => (mode === 'subscriptions' ? saveSubscriptionButton : generate).focus();
     async function copyPreview(textarea, feedback, button, dialog) {
       const text = textarea.value;
       button.disabled = true;
@@ -1115,27 +1328,37 @@
         feedback.hidden = false;
       } finally { button.disabled = false; }
     }
-    async function copyPlainText(text, button, feedback, fallbackInput) {
+    async function copyPlainText(text, labelTarget, feedback) {
       if (!text) return false;
       let copied = false;
       try {
         if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); copied = true; }
       } catch { /* Fallback below when clipboard API is unavailable or denied. */ }
-      if (!copied && fallbackInput) {
-        fallbackInput.focus?.(); fallbackInput.select?.();
-        if (typeof document.execCommand === 'function') {
-          try { copied = document.execCommand('copy'); } catch { /* Keep text selected. */ }
+      if (!copied && typeof document.execCommand === 'function') {
+        if (document.body?.appendChild && typeof document.createElement === 'function') {
+          const temp = document.createElement('textarea');
+          temp.value = text;
+          temp.readOnly = true;
+          if (temp.style) { temp.style.position = 'fixed'; temp.style.top = '0'; temp.style.left = '-9999px'; temp.style.opacity = '0'; }
+          document.body.appendChild(temp);
+          try { temp.focus?.(); temp.select?.(); temp.setSelectionRange?.(0, text.length); copied = document.execCommand('copy'); }
+          catch { /* Ignore */ }
+          finally { temp.remove?.(); }
+        } else {
+          try { copied = document.execCommand('copy'); } catch { /* Ignore */ }
         }
       }
       if (feedback) {
         feedback.textContent = copied ? '已复制订阅链接。' : '自动复制失败，请手动复制链接。';
+        feedback.classList?.toggle('is-error', !copied);
+        feedback.classList?.toggle('is-success', copied);
         feedback.hidden = false;
       }
-      if (copied && button) {
-        const original = button.textContent;
-        button.textContent = '已复制 ✓';
+      if (copied && labelTarget) {
+        const original = labelTarget.textContent;
+        labelTarget.textContent = '已复制 ✓';
         if (typeof setTimeout === 'function') {
-          setTimeout(() => { if (button.textContent === '已复制 ✓') button.textContent = original; }, 1600);
+          setTimeout(() => { if (labelTarget.textContent === '已复制 ✓') labelTarget.textContent = original; }, 1600);
         }
       }
       return copied;
@@ -1144,56 +1367,74 @@
     referenceCopy.onclick = () => copyPreview(referenceValues, referenceMessage, referenceCopy, referenceDialog);
     document.querySelector('#close-reference').onclick = () => referenceDialog.close();
     referenceDialog.onclose = () => referenceButton.focus();
-    const subscriptionDialog = document.querySelector('#subscription-dialog');
     const subscriptionList = document.querySelector('#subscription-list');
     const subscriptionSearch = document.querySelector('#subscription-search');
-    const subscriptionMessage = document.querySelector('#subscription-message'), recoveryCode = document.querySelector('#recovery-code');
+    const subscriptionMessage = document.querySelector('#subscription-message'), emptyMessage = document.querySelector('#sub-empty-message'), recoveryCode = document.querySelector('#recovery-code');
     const publish = document.querySelector('#publish'), publishedUrl = document.querySelector('#published-url'), publishMessage = document.querySelector('#publish-message');
     const publishName = document.querySelector('#publish-name');
     const saveSubscriptionButton = document.querySelector('#save-subscription');
     const subButton = id => document.querySelector('#' + id);
+    let lastPublishedId = null;
+    function activeSubFeedback() {
+      return subscriptionRows.length > 0 ? subscriptionMessage : emptyMessage;
+    }
+    function setSubFeedback(text, kind = '') {
+      for (const box of [subscriptionMessage, emptyMessage]) {
+        box.textContent = '';
+        box.hidden = true;
+        box.classList?.toggle('is-error', false);
+        box.classList?.toggle('is-success', false);
+      }
+      if (!text) return;
+      const box = activeSubFeedback();
+      box.textContent = text;
+      box.classList?.toggle('is-error', kind === 'error');
+      box.classList?.toggle('is-success', kind === 'success');
+      box.hidden = false;
+    }
     function formatUpdatedAt(raw) {
       const text = String(raw || '');
       if (!/^\d{4}-\d{2}-\d{2}T/.test(text)) return text;
       const date = new Date(text);
       if (Number.isNaN(date.getTime())) return text;
       const pad = value => String(value).padStart(2, '0');
-      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-    }
-    function clearSaveFeedback() {
-      subButton('save-feedback').hidden = true;
-      subButton('save-feedback-text').textContent = '';
-    }
-    function showSaveFeedback(name, url) {
-      subButton('save-feedback-text').textContent = `已更新「${name}」，原订阅链接保持不变。`;
-      subButton('save-feedback-copy').hidden = !url;
-      subButton('save-feedback').hidden = false;
+      return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
     }
     function updateSubscriptionCountBadges() {
       const count = subscriptionRows.length;
-      const dialogCount = subButton('subscription-count');
-      dialogCount.textContent = `共 ${count} 个`;
-      dialogCount.hidden = !subscriptionsLoaded;
-      const topCount = subButton('top-subscriptions-count');
-      topCount.textContent = String(count);
-      topCount.hidden = !subscriptionsLoaded || count === 0;
+      const sideCount = subButton('subscription-count');
+      sideCount.textContent = String(count);
+      sideCount.hidden = !subscriptionsLoaded || count === 0;
+      const tabCount = subButton('subscriptions-tab-count');
+      tabCount.textContent = String(count);
+      tabCount.hidden = count === 0;
+      syncWorkspaceVisibility();
+    }
+    function setInlineRenameOpen(open) {
+      isRenamingActive = Boolean(open && editingSubscription);
+      subButton('sub-title-view').hidden = isRenamingActive;
+      subButton('sub-rename-row').hidden = !isRenamingActive;
+      if (isRenamingActive) {
+        const input = subButton('sub-rename-input');
+        input.value = editingSubscription.name || '';
+        input.focus?.();
+        input.select?.();
+      }
     }
     function syncSubscriptionButtons() {
       publish.disabled = subscriptionBusy || !config;
-      publish.textContent = generatedTarget ? '更新原订阅' : '发布订阅';
-      subButton('result-editing-hint').hidden = !generatedTarget;
-      subButton('result-editing-hint').textContent = generatedTarget ? `点击「更新原订阅」将覆盖「${generatedTarget.name}」，原订阅链接保持不变。` : '';
-      subButton('publish-new').hidden = !generatedTarget;
-      subButton('publish-new').disabled = subscriptionBusy || !config;
-      saveSubscriptionButton.disabled = subscriptionBusy || !editingSubscription;
-      subButton('exit-editing').disabled = subscriptionBusy;
-      subButton('editing-copy-url').disabled = subscriptionBusy || !editingSubscription?.url;
-      subButton('editing-switch').disabled = subscriptionBusy;
-      for (const id of ['rotate-recovery', 'import-recovery', 'my-subscriptions', 'top-subscriptions', 'result-subscriptions', 'empty-import-recovery']) subButton(id).disabled = subscriptionBusy;
+      const hasSub = Boolean(editingSubscription);
+      saveSubscriptionButton.disabled = subscriptionBusy || !hasSub;
+      subButton('sub-copy-url').disabled = subscriptionBusy || !editingSubscription?.url;
+      for (const id of ['sub-rename-trigger', 'sub-preview-btn', 'sub-rename-menu-btn', 'sub-save-as-new', 'sub-reset-url', 'sub-delete-btn']) {
+        subButton(id).disabled = subscriptionBusy || !hasSub;
+      }
+      for (const id of ['rotate-recovery', 'import-recovery', 'empty-import-recovery', 'recover-entry', 'subscriptions-mode']) {
+        subButton(id).disabled = subscriptionBusy;
+      }
       subButton('copy-recovery').disabled = subscriptionBusy || !recoveryCode.value;
-      updateEditingUi();
       updateSubscriptionCountBadges();
-      if (subscriptionDialog.open) renderSubscriptionCards();
+      updateEditingUi();
     }
     function clearPublished() {
       publishedUrl.value = ''; document.querySelector('#published').hidden = true;
@@ -1203,43 +1444,27 @@
       if (result.recovery_code) { recoveryCode.value = result.recovery_code; subButton('recovery-settings').open = true; }
     }
     function setEditing(row) {
-      editingSubscription = row ? {id: row.id, name: row.name || '未命名配置', url: row.url || (editingSubscription?.id === row.id ? editingSubscription.url : '')} : null;
-      subButton('editing-copy-feedback').hidden = true;
-      subButton('editing-copy-feedback').textContent = '';
+      editingSubscription = row ? {
+        id: row.id,
+        name: row.name || '未命名配置',
+        url: row.url || (editingSubscription?.id === row.id ? editingSubscription.url : ''),
+        updated_at: row.updated_at || (editingSubscription?.id === row.id ? editingSubscription.updated_at : ''),
+        has_source: row.has_source !== undefined ? row.has_source : (editingSubscription?.id === row.id ? editingSubscription.has_source : true)
+      } : null;
+      setInlineRenameOpen(false);
+      if (!editingSubscription) {
+        subButton('sub-legacy-notice').hidden = true;
+        subButton('sub-legacy-notice').textContent = '';
+      }
       syncSubscriptionButtons();
     }
     function invalidateSnapshot() {
-      ++snapshotVersion; config = ''; generatedSource = ''; generatedTarget = null;
+      ++snapshotVersion; config = ''; generatedSource = '';
       resultConfig.value = ''; download.disabled = true; generate.disabled = false;
-      generate.textContent = editingSubscription ? '生成预览' : '生成配置';
+      generate.textContent = '生成配置';
       if (resultDialog.open) resultDialog.close();
-      clearPublished(); clearSaveFeedback(); syncSubscriptionButtons();
+      clearPublished(); syncSubscriptionButtons();
     }
-    function loadSource(text) {
-      lastLoadedSource = text;
-      fileValues.value = text;
-      if (yamlEditor && !plainEditorMode) yamlEditor.setValue(text);
-      if (plainEditorMode) {
-        runPlainValidation();
-        renderYamlCursor(plainCursorInfo());
-      }
-      updateEditingUi();
-    }
-    subButton('back-to-yaml').onclick = () => {
-      setMode('file');
-      focusYamlEditor();
-    };
-    subButton('editing-copy-url').onclick = () => {
-      if (editingSubscription?.url) {
-        return copyPlainText(editingSubscription.url, subButton('editing-copy-url'), subButton('editing-copy-feedback'));
-      }
-    };
-    subButton('editing-switch').onclick = openSubscriptions;
-    subButton('exit-editing').onclick = () => {
-      if (!editingSubscription) return;
-      if (isEditorDirty() && !confirm('退出编辑？尚未发布的修改不会保存到服务器。')) return;
-      setEditing(null); invalidateSnapshot(); publishName.value = '';
-    };
     async function subscriptionApi(path, method = 'GET', payload) {
       const options = {method, credentials: 'same-origin'};
       if (method !== 'GET') {
@@ -1260,308 +1485,259 @@
       subscriptionsLoaded = true;
       updateSubscriptionCountBadges();
     }
-    function makeCardButton(label, action, className, onClick) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = label;
-      if (className) button.className = className;
-      (button.dataset ||= {}).action = action;
-      button.disabled = subscriptionBusy;
-      button.onclick = onClick;
-      return button;
-    }
-    function renderSubscriptionCards() {
+    function renderSubscriptionNav() {
       const query = String(subscriptionSearch.value || '').trim().toLowerCase();
       const filtered = query
         ? subscriptionRows.filter(row => String(row.name || '').toLowerCase().includes(query))
         : subscriptionRows;
       subButton('subscription-search-bar').hidden = subscriptionRows.length < 2 && !query;
       subButton('subscription-filter-hint').textContent = query ? `匹配 ${filtered.length} / ${subscriptionRows.length} 个` : '';
-      const emptyBox = subButton('subscription-empty'), emptyText = subButton('subscription-empty-text'), emptyBtn = subButton('empty-import-recovery');
-      if (!filtered.length) {
-        subscriptionList.replaceChildren();
-        emptyBox.hidden = false;
-        if (subscriptionRows.length === 0) {
-          emptyText.textContent = '还没有已发布的配置订阅。生成配置后点击「发布订阅」，即可获得固定订阅链接。';
-          emptyBtn.hidden = false;
-        } else {
-          emptyText.textContent = `未找到名称包含「${subscriptionSearch.value.trim()}」的订阅。`;
-          emptyBtn.hidden = true;
-        }
-        return;
-      }
-      emptyBox.hidden = true;
-      let renameFocusInput = null;
-      const cards = filtered.map((row, index) => {
+      const dirty = isSubscriptionDirty();
+      const items = filtered.map((row, index) => {
         const displayName = row.name || `订阅 ${index + 1}`;
-        const isEditing = editingSubscription?.id === row.id;
-        const isRenaming = renamingSubscriptionId === row.id;
-        const card = document.createElement('article');
-        card.className = isEditing ? 'sub-card is-editing' : 'sub-card';
-        card.setAttribute?.('role', 'listitem');
-        (card.dataset ||= {}).id = row.id;
+        const isActive = editingSubscription?.id === row.id;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = isActive ? 'sub-nav-item is-active' : 'sub-nav-item';
+        item.setAttribute?.('role', 'listitem');
+        (item.dataset ||= {}).id = row.id;
+        item.disabled = subscriptionBusy;
+        item.onclick = () => selectSubscriptionRow(row);
 
-        const head = document.createElement('div');
-        head.className = 'sub-card-head';
-        if (isRenaming) {
-          const renameRow = document.createElement('div');
-          renameRow.className = 'sub-rename-row';
-          const input = document.createElement('input');
-          input.type = 'text';
-          input.maxLength = 80;
-          input.value = displayName;
-          input.placeholder = '输入新的订阅名称';
-          renameFocusInput = input;
-          const saveBtn = makeCardButton('保存名称', 'rename-save', 'btn-primary', () => commitInlineRename(row, input.value));
-          const cancelBtn = makeCardButton('取消', 'rename-cancel', '', () => { renamingSubscriptionId = null; renderSubscriptionCards(); });
-          input.onkeydown = event => {
-            if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation?.(); commitInlineRename(row, input.value); }
-            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation?.(); renamingSubscriptionId = null; renderSubscriptionCards(); }
-          };
-          renameRow.append(input, saveBtn, cancelBtn);
-          head.append(renameRow);
-        } else {
-          const titleRow = document.createElement('div');
-          titleRow.className = 'sub-card-title-row';
-          const nameEl = document.createElement('strong');
-          nameEl.className = 'sub-card-name';
-          nameEl.textContent = displayName;
-          titleRow.append(nameEl);
-          if (isEditing) {
-            const badge = document.createElement('span');
-            badge.className = 'sub-badge sub-badge-editing';
-            badge.textContent = '编辑中';
-            titleRow.append(badge);
-          }
-          if (row.has_source === false) {
-            const legacyBadge = document.createElement('span');
-            legacyBadge.className = 'sub-badge sub-badge-legacy';
-            legacyBadge.textContent = '未保存源文件';
-            titleRow.append(legacyBadge);
-          }
-          const timeEl = document.createElement('span');
-          timeEl.className = 'sub-card-time';
-          timeEl.textContent = `更新于 ${formatUpdatedAt(row.updated_at)}`;
-          timeEl.title = String(row.updated_at || '');
-          head.append(titleRow, timeEl);
+        const titleRow = document.createElement('span');
+        titleRow.className = 'sub-nav-title-row';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'sub-nav-name';
+        nameEl.textContent = displayName;
+        titleRow.append(nameEl);
+        if (isActive && dirty) {
+          const dot = document.createElement('span');
+          dot.className = 'sub-dirty-dot';
+          dot.title = '有未保存修改';
+          titleRow.append(dot);
         }
-
-        const urlRow = document.createElement('div');
-        urlRow.className = 'sub-card-url-row';
-        const urlInput = document.createElement('input');
-        urlInput.className = 'sub-url-input';
-        urlInput.readOnly = true;
-        urlInput.value = row.url || '';
-        urlInput.onclick = () => urlInput.select?.();
-        const copyBtn = makeCardButton('复制链接', 'copy', '', () => copyPlainText(row.url, copyBtn, subscriptionMessage, urlInput));
-        urlRow.append(urlInput, copyBtn);
-
-        const actions = document.createElement('div');
-        actions.className = 'sub-card-actions';
-        const primaryGroup = document.createElement('div');
-        primaryGroup.className = 'sub-card-group';
-        const editBtn = makeCardButton(isEditing ? '继续编辑' : '编辑配置', 'edit', 'btn-primary', () => editSubscriptionRow(row));
-        const renameBtn = makeCardButton('重命名', 'rename', '', () => {
-          renamingSubscriptionId = isRenaming ? null : row.id;
-          renderSubscriptionCards();
-        });
-        primaryGroup.append(editBtn, renameBtn);
-        if (config) {
-          const updateBtn = makeCardButton('用当前预览更新', 'update', '', () => updateSubscriptionRow(row));
-          primaryGroup.append(updateBtn);
-        }
-
-        const dangerGroup = document.createElement('div');
-        dangerGroup.className = 'sub-card-group';
-        const resetBtn = makeCardButton('重置链接', 'reset', '', () => resetSubscriptionRow(row));
-        const deleteBtn = makeCardButton('删除', 'delete', 'btn-danger', () => deleteSubscriptionRow(row));
-        dangerGroup.append(resetBtn, deleteBtn);
-
-        actions.append(primaryGroup, dangerGroup);
-        card.append(head, urlRow, actions);
-        return card;
+        const timeEl = document.createElement('span');
+        timeEl.className = 'sub-nav-time';
+        timeEl.textContent = row.has_source === false ? '未保存源文件' : formatUpdatedAt(row.updated_at);
+        item.append(titleRow, timeEl);
+        return item;
       });
-      subscriptionList.replaceChildren(...cards);
-      if (renameFocusInput) { renameFocusInput.focus?.(); renameFocusInput.select?.(); }
+      subscriptionList.replaceChildren(...items);
     }
-    subscriptionSearch.oninput = () => renderSubscriptionCards();
-    subButton('empty-import-recovery').onclick = () => {
-      subButton('recovery-settings').open = true;
-      subButton('import-code').focus();
-    };
+    subscriptionSearch.oninput = () => renderSubscriptionNav();
     async function loadSubscriptions() {
-      subscriptionRows = []; subscriptionList.replaceChildren(); renamingSubscriptionId = null;
+      subscriptionRows = []; subscriptionList.replaceChildren();
       const result = await subscriptionApi('/api/subscriptions');
       subscriptionRows = Array.isArray(result.subscriptions) ? result.subscriptions : [];
       subscriptionsLoaded = true;
       if (editingSubscription) {
         const matched = subscriptionRows.find(row => row.id === editingSubscription.id);
-        if (matched) editingSubscription = {id: matched.id, name: matched.name || '未命名配置', url: matched.url || ''};
+        if (matched) setEditing(matched);
+        else setEditing(null);
       }
       updateSubscriptionCountBadges();
-      updateEditingUi();
-      renderSubscriptionCards();
+      renderSubscriptionNav();
     }
     async function subscriptionAction(feedback, action) {
       if (subscriptionBusy) return;
-      subscriptionBusy = true; syncSubscriptionButtons(); feedback.textContent = ''; feedback.hidden = true;
+      subscriptionBusy = true; syncSubscriptionButtons();
+      if (feedback) { feedback.textContent = ''; feedback.hidden = true; feedback.classList?.toggle('is-error', false); feedback.classList?.toggle('is-success', false); }
       try { await action(); }
-      catch (error) { feedback.textContent = '错误：' + error.message; feedback.hidden = false; }
+      catch (error) {
+        const box = feedback || activeSubFeedback();
+        box.textContent = '错误：' + error.message;
+        box.classList?.toggle('is-error', true);
+        box.hidden = false;
+      }
       finally { subscriptionBusy = false; syncSubscriptionButtons(); }
     }
-    async function openSubscriptions() {
-      if (resultDialog.open) resultDialog.close();
-      renamingSubscriptionId = null;
-      subscriptionDialog.showModal();
-      await subscriptionAction(subscriptionMessage, async () => { await ensureIdentity(); await loadSubscriptions(); });
+    async function loadRowSource(row) {
+      const version = ++sourceLoadVersion;
+      const result = await subscriptionApi('/api/subscriptions/' + row.id + '/source');
+      if (version !== sourceLoadVersion || mode !== 'subscriptions') return;
+      const hasSource = result.source !== null && result.source !== undefined;
+      setEditing({...row, ...result, url: row.url || '', has_source: hasSource});
+      lastLoadedSource = hasSource ? result.source : '';
+      subscriptionDraft = lastLoadedSource;
+      setEditorContent(subscriptionDraft);
+      const notice = subButton('sub-legacy-notice');
+      notice.textContent = hasSource ? '' : '此旧订阅未保存源配置，请粘贴 values.yaml 后点「保存更新」。不能由成品配置反推源文件。';
+      notice.hidden = hasSource;
+      refreshYamlEditor();
+      updateEditingUi();
     }
-    subButton('my-subscriptions').onclick = openSubscriptions;
-    subButton('top-subscriptions').onclick = openSubscriptions;
-    subButton('result-subscriptions').onclick = openSubscriptions;
-    subButton('close-subscriptions').onclick = () => { renamingSubscriptionId = null; subscriptionDialog.close(); };
-    subscriptionDialog.onclose = () => generate.focus();
-    function publishSnapshot(asNew = false) {
+    function selectSubscriptionRow(row, {force = false} = {}) {
+      if (!row) return;
+      if (!force && editingSubscription?.id === row.id) return;
+      if (!force && isSubscriptionDirty() && !confirm(`切换到“${row.name || '未命名配置'}”？当前未保存的修改将被丢弃。`)) return;
+      return subscriptionAction(subscriptionMessage, async () => { await loadRowSource(row); });
+    }
+    async function openSubscriptionsTab({expandRecovery = false, selectId = null} = {}) {
+      if (resultDialog.open) resultDialog.close();
+      setMode('subscriptions');
+      await subscriptionAction(null, async () => {
+        await ensureIdentity();
+        await loadSubscriptions();
+        if (subscriptionRows.length > 0) {
+          const target = (selectId && subscriptionRows.find(row => row.id === selectId))
+            || (editingSubscription && subscriptionRows.find(row => row.id === editingSubscription.id))
+            || subscriptionRows[0];
+          const needsLoad = !editingSubscription || editingSubscription.id !== target.id || (!lastLoadedSource && target.has_source !== false);
+          if (needsLoad) await loadRowSource(target);
+          else { syncWorkspaceVisibility(); refreshYamlEditor(); updateEditingUi(); }
+        } else if (expandRecovery) {
+          subButton('recovery-settings').open = true;
+          subButton('import-code').focus?.();
+        }
+      });
+    }
+    subscriptionsMode.onclick = () => openSubscriptionsTab();
+    recoverEntry.onclick = () => openSubscriptionsTab({expandRecovery: true});
+    subButton('empty-go-create').onclick = () => setMode('form');
+    subButton('empty-import-recovery').onclick = () => {
+      subButton('recovery-settings').open = true;
+      subButton('import-code').focus?.();
+    };
+    function publishSnapshot() {
       return subscriptionAction(publishMessage, async () => {
         if (!config) return;
         const snapshot = config, source = generatedSource, version = snapshotVersion;
-        const target = asNew ? null : generatedTarget, name = publishName.value.trim() || '未命名配置';
-        if (target && !confirm(`更新“${target.name}”？将替换源配置和成品，链接保持不变。`)) return;
+        const name = publishName.value.trim() || '未命名配置';
         clearPublished(); await ensureIdentity();
         if (version !== snapshotVersion) return;
-        const row = await subscriptionApi('/api/subscriptions' + (target ? '/' + target.id : ''), target ? 'PUT' : 'POST', {config: snapshot, source, name});
+        const row = await subscriptionApi('/api/subscriptions', 'POST', {config: snapshot, source, name});
         if (version !== snapshotVersion) return;
         if (row.id) {
-          upsertCachedRow(row);
-          if (mode === 'file' && currentYamlText() === source) lastLoadedSource = source;
-          setEditing({...row, name: row.name || name});
-          generatedTarget = {...editingSubscription};
-          syncSubscriptionButtons();
+          lastPublishedId = row.id;
+          upsertCachedRow({...row, name: row.name || name, has_source: true});
         }
         publishedUrl.value = row.url; document.querySelector('#published').hidden = false;
-        publishMessage.textContent = target ? '已更新源配置与成品，订阅链接不变。' : '已发布。请在“我的配置订阅 → 跨设备同步与恢复码”保存恢复码。'; publishMessage.hidden = false;
+        publishMessage.textContent = '已发布。可在顶部「我的订阅」Tab 中随时修改并更新，也请保存恢复码。'; publishMessage.hidden = false;
       });
     }
     publish.onclick = () => publishSnapshot();
-    subButton('publish-new').onclick = () => publishSnapshot(true);
-    async function saveCurrentSubscription() {
+    subButton('goto-subscriptions').onclick = () => openSubscriptionsTab({selectId: lastPublishedId});
+    async function saveCurrentSubscription(asNew = false) {
       if (!editingSubscription || subscriptionBusy) return;
-      subscriptionBusy = true; generate.disabled = true; download.disabled = true;
-      config = ''; generatedSource = ''; generatedTarget = null; resultConfig.value = '';
+      closePopovers();
+      subscriptionBusy = true; download.disabled = true;
       const generation = ++snapshotVersion, target = {...editingSubscription};
-      clearPublished(); clearSaveFeedback(); syncSubscriptionButtons();
-      saveSubscriptionButton.textContent = '更新中…'; status.hidden = true; status.textContent = '';
+      const sourceText = currentYamlText();
+      const targetName = asNew ? `${target.name}（副本）` : target.name;
+      setSubFeedback('');
+      syncSubscriptionButtons();
+      saveSubscriptionButton.textContent = asNew ? '另存中…' : '保存中…';
       try {
-        const values = mode === 'file' ? currentYamlText() : valuesFromForm();
-        const response = await fetch('/api/generate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({values})});
+        const response = await fetch('/api/generate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({values: sourceText})});
         const result = await response.json();
         if (generation !== snapshotVersion) return;
         if (!response.ok) throw new Error(result.error || '生成失败');
         if (typeof result.config !== 'string' || !result.config.trim()) throw new Error('生成结果为空');
         config = result.config;
-        generatedSource = typeof result.source === 'string' ? result.source : (typeof values === 'string' ? values : JSON.stringify(values, null, 2));
-        generatedTarget = target; resultConfig.value = config; download.disabled = false;
+        generatedSource = typeof result.source === 'string' ? result.source : sourceText;
+        resultConfig.value = config; download.disabled = false;
         await ensureIdentity();
         if (generation !== snapshotVersion) return;
-        const row = await subscriptionApi('/api/subscriptions/' + target.id, 'PUT', {config, source: generatedSource, name: target.name});
+        const row = await subscriptionApi(
+          '/api/subscriptions' + (asNew ? '' : '/' + target.id),
+          asNew ? 'POST' : 'PUT',
+          {config, source: generatedSource, name: targetName}
+        );
         if (generation !== snapshotVersion) return;
-        upsertCachedRow(row);
-        if (mode === 'file') lastLoadedSource = currentYamlText();
-        setEditing({...row, name: row.name || target.name});
-        generatedTarget = {...editingSubscription};
-        publishName.value = editingSubscription.name;
-        showSaveFeedback(editingSubscription.name, editingSubscription.url);
+        upsertCachedRow({...row, name: row.name || targetName, has_source: true});
+        lastLoadedSource = sourceText;
+        subscriptionDraft = sourceText;
+        setEditing({...row, name: row.name || targetName, has_source: true});
+        subButton('sub-legacy-notice').hidden = true;
+        setSubFeedback(asNew ? `已另存为新订阅「${editingSubscription.name}」。` : `已更新「${editingSubscription.name}」，原订阅链接保持不变。`, 'success');
       } catch (error) {
-        if (generation === snapshotVersion) { status.textContent = '错误：' + error.message; status.hidden = false; }
+        if (generation === snapshotVersion) setSubFeedback('错误：' + error.message, 'error');
       } finally {
         if (generation === snapshotVersion) {
           subscriptionBusy = false;
-          generate.disabled = false;
-          saveSubscriptionButton.textContent = '生成并更新订阅';
+          saveSubscriptionButton.textContent = '保存更新';
           syncSubscriptionButtons();
         }
       }
     }
-    saveSubscriptionButton.onclick = () => saveCurrentSubscription();
-    subButton('save-feedback-copy').onclick = () => {
-      if (editingSubscription?.url) return copyPlainText(editingSubscription.url, subButton('save-feedback-copy'));
-    };
-    subButton('save-feedback-preview').onclick = () => {
-      if (!config) return;
-      resultConfig.value = config;
-      copyMessage.textContent = ''; copyMessage.hidden = true;
-      resultDialog.showModal();
-    };
-    function editSubscriptionRow(row) {
-      if (!row) return;
-      if (editingSubscription?.id === row.id) {
-        subscriptionDialog.close();
-        setMode('file');
-        focusYamlEditor();
-        return;
+    saveSubscriptionButton.onclick = () => saveCurrentSubscription(false);
+    subButton('sub-save-as-new').onclick = () => saveCurrentSubscription(true);
+    subButton('sub-copy-url').onclick = () => {
+      if (editingSubscription?.url) {
+        return copyPlainText(editingSubscription.url, subButton('sub-copy-url-label'), subscriptionMessage);
       }
+    };
+    subButton('sub-preview-btn').onclick = () => {
+      closePopovers();
+      if (!editingSubscription) return;
       return subscriptionAction(subscriptionMessage, async () => {
-        if (isEditorDirty() && !confirm(`编辑“${row.name || '未命名配置'}”？当前编辑器有未保存修改，将被替换。`)) return;
-        invalidateSnapshot(); const version = snapshotVersion;
-        const result = await subscriptionApi('/api/subscriptions/' + row.id + '/source');
-        if (version !== snapshotVersion) return;
-        setEditing({...result, url: row.url || ''}); loadSource(result.source || ''); setMode('file');
+        const generation = ++snapshotVersion;
+        const values = currentYamlText();
+        const response = await fetch('/api/generate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({values})});
+        const result = await response.json();
+        if (generation !== snapshotVersion) return;
+        if (!response.ok) throw new Error(result.error || '生成失败');
+        config = result.config;
+        generatedSource = typeof result.source === 'string' ? result.source : values;
         publishName.value = editingSubscription.name;
-        subscriptionDialog.close();
-        status.textContent = result.source === null ? '此旧订阅未保存源配置，请粘贴 values.yaml，生成预览后手动更新。不能由成品配置反推源文件。' : '';
-        status.hidden = !status.textContent;
-        focusYamlEditor();
+        resultConfig.value = config; download.disabled = false;
+        clearPublished(); copyMessage.textContent = ''; copyMessage.hidden = true;
+        resultDialog.showModal();
       });
-    }
-    function commitInlineRename(row, rawName) {
+    };
+    subButton('sub-rename-trigger').onclick = () => setInlineRenameOpen(true);
+    subButton('sub-rename-menu-btn').onclick = () => { closePopovers(); setInlineRenameOpen(true); };
+    subButton('sub-rename-cancel').onclick = () => setInlineRenameOpen(false);
+    function commitInlineRename() {
+      if (!editingSubscription) return;
+      const target = editingSubscription;
+      const rawName = subButton('sub-rename-input').value;
       return subscriptionAction(subscriptionMessage, async () => {
         const name = String(rawName || '').trim();
         if (!name || name.length > 80) throw new Error('名称长度需为 1–80 个字符');
-        const result = await subscriptionApi('/api/subscriptions/' + row.id, 'PATCH', {name});
-        renamingSubscriptionId = null;
-        if (editingSubscription?.id === row.id) setEditing(result);
-        if (generatedTarget?.id === row.id) { generatedTarget.name = result.name; publishName.value = result.name; }
-        await loadSubscriptions();
-        subscriptionMessage.textContent = `已重命名为「${result.name || name}」。`; subscriptionMessage.hidden = false;
+        const result = await subscriptionApi('/api/subscriptions/' + target.id, 'PATCH', {name});
+        upsertCachedRow({...target, ...result, name: result.name || name});
+        setEditing({...target, ...result, name: result.name || name});
+        setSubFeedback(`已重命名为「${editingSubscription.name}」。`, 'success');
       });
     }
-    function updateSubscriptionRow(row) {
-      return subscriptionAction(subscriptionMessage, async () => {
-        const snapshot = config, source = generatedSource;
-        if (!row || !snapshot || !confirm(`用当前生成的预览覆盖“${row.name || '未命名配置'}”？链接保持不变。`)) return;
-        const updated = await subscriptionApi('/api/subscriptions/' + row.id, 'PUT', {config: snapshot, source});
-        if (editingSubscription?.id === row.id) {
-          if (mode === 'file' && currentYamlText() === source) lastLoadedSource = source;
-          setEditing(updated);
-        }
-        clearPublished(); await loadSubscriptions();
-        subscriptionMessage.textContent = '已用当前预览更新订阅。'; subscriptionMessage.hidden = false;
-      });
-    }
-    function resetSubscriptionRow(row) {
+    subButton('sub-rename-save').onclick = commitInlineRename;
+    subButton('sub-rename-input').onkeydown = event => {
+      if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation?.(); commitInlineRename(); }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation?.(); setInlineRenameOpen(false); }
+    };
+    subButton('sub-reset-url').onclick = () => {
+      closePopovers();
+      const row = editingSubscription;
       return subscriptionAction(subscriptionMessage, async () => {
         if (!row || !confirm(`重置“${row.name || '未命名配置'}”的订阅链接？旧链接将立即失效。`)) return;
         const updated = await subscriptionApi('/api/subscriptions/' + row.id + '/reset', 'POST', {});
-        if (editingSubscription?.id === row.id) setEditing(updated);
-        clearPublished(); await loadSubscriptions();
-        subscriptionMessage.textContent = '链接已重置，请复制新链接导入客户端。'; subscriptionMessage.hidden = false;
+        upsertCachedRow({...row, ...updated});
+        setEditing({...row, ...updated});
+        clearPublished();
+        setSubFeedback('链接已重置，请点「复制链接」更新客户端订阅。', 'success');
       });
-    }
-    function deleteSubscriptionRow(row) {
-      return subscriptionAction(subscriptionMessage, async () => {
+    };
+    subButton('sub-delete-btn').onclick = () => {
+      closePopovers();
+      const row = editingSubscription;
+      return subscriptionAction(null, async () => {
         if (!row || !confirm(`删除订阅“${row.name || '未命名配置'}”？旧链接将立即失效且无法撤销。`)) return;
         await subscriptionApi('/api/subscriptions/' + row.id, 'DELETE', {});
-        if (editingSubscription?.id === row.id) { setEditing(null); invalidateSnapshot(); }
-        clearPublished(); await loadSubscriptions();
-        subscriptionMessage.textContent = '订阅已删除。'; subscriptionMessage.hidden = false;
+        setEditing(null); invalidateSnapshot();
+        lastLoadedSource = ''; subscriptionDraft = '';
+        await loadSubscriptions();
+        if (subscriptionRows.length > 0) await loadRowSource(subscriptionRows[0]);
+        setSubFeedback('订阅已删除。', 'success');
       });
-    }
+    };
     subButton('copy-published').onclick = () => copyPreview(publishedUrl, publishMessage, subButton('copy-published'), resultDialog);
-    subButton('copy-recovery').onclick = () => copyPreview(recoveryCode, subscriptionMessage, subButton('copy-recovery'), subscriptionDialog);
-    subButton('rotate-recovery').onclick = () => subscriptionAction(subscriptionMessage, async () => {
+    subButton('copy-recovery').onclick = () => copyPreview(recoveryCode, activeSubFeedback(), subButton('copy-recovery'));
+    subButton('rotate-recovery').onclick = () => subscriptionAction(null, async () => {
       if (!confirm('重置恢复码？旧码将立即失效，已登录设备不受影响。')) return;
       recoveryCode.value = '';
       showRecovery(await subscriptionApi('/api/identity/recovery', 'POST'));
-      subscriptionMessage.textContent = '新恢复码已生成，请立即复制保存。'; subscriptionMessage.hidden = false;
+      setSubFeedback('新恢复码已生成，请立即复制保存。', 'success');
     });
     // Same rules as the server: tolerate whitespace, zero-width chars, full-width digits,
     // case and surrounding labels, but require exactly one 64-character hex token.
@@ -1570,7 +1746,7 @@
       const runs = text.match(/[0-9a-f]+/g) || [], exact = runs.filter(run => run.length === 64);
       return exact.length === 1 && !runs.some(run => run.length > 64) ? exact[0] : null;
     }
-    subButton('import-recovery').onclick = () => subscriptionAction(subscriptionMessage, async () => {
+    subButton('import-recovery').onclick = () => subscriptionAction(null, async () => {
       const input = subButton('import-code'), raw = input.value;
       if (!raw.trim()) return;
       const code = normalizeRecoveryCode(raw);
@@ -1580,21 +1756,26 @@
       await subscriptionApi('/api/identity/recover', 'POST', {recovery_code: code});
       // The server stores only a hash. Display the submitted reusable code, not
       // an invented replacement or a different identity's previously shown code.
-      showRecovery({recovery_code: code}); setEditing(null); invalidateSnapshot(); loadSource(''); await loadSubscriptions();
-      subscriptionMessage.textContent = '身份已恢复，原恢复码仍有效，可用于其他设备登录。'; subscriptionMessage.hidden = false;
+      showRecovery({recovery_code: code}); setEditing(null); invalidateSnapshot();
+      lastLoadedSource = ''; subscriptionDraft = ''; setEditorContent('');
+      await loadSubscriptions();
+      if (subscriptionRows.length > 0) await loadRowSource(subscriptionRows[0]);
+      setSubFeedback('身份已恢复，原恢复码仍有效，可用于其他设备登录。', 'success');
     });
     document.addEventListener?.('keydown', event => {
+      if (event.key === 'Escape') { closePopovers(); return; }
       if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
       if (String(event.key || '').toLowerCase() !== 's') return;
-      if (resultDialog.open || subscriptionDialog.open || referenceDialog.open) return;
+      if (resultDialog.open || referenceDialog.open) return;
       event.preventDefault();
-      if (editingSubscription) return saveCurrentSubscription();
+      if (mode === 'subscriptions' && editingSubscription) return saveCurrentSubscription(false);
       if (typeof form.requestSubmit === 'function') form.requestSubmit();
       else return form.onsubmit({preventDefault() {}});
     });
     syncSubscriptionButtons();
     let referenceRequest = 0;
     referenceButton.onclick = async () => {
+      closePopovers();
       const request = ++referenceRequest;
       referenceValues.value = ''; referenceCopy.disabled = true;
       referenceMessage.textContent = '正在加载参考配置…'; referenceMessage.hidden = false;
@@ -1612,6 +1793,20 @@
         referenceMessage.textContent = '参考配置加载失败，请关闭后重试。'; referenceMessage.hidden = false;
       }
     };
+    // Silently discover existing subscriptions on browser load so the 3rd Tab appears immediately.
+    if (typeof window !== 'undefined' && typeof window.location !== 'undefined') {
+      fetch('/api/subscriptions', {credentials: 'same-origin'})
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+          if (!data || !Array.isArray(data.subscriptions) || !data.subscriptions.length) return;
+          subscriptionRows = data.subscriptions;
+          subscriptionsLoaded = true;
+          updateSubscriptionCountBadges();
+          renderSubscriptionNav();
+          if (savedMode === 'subscriptions') openSubscriptionsTab();
+        })
+        .catch(() => {});
+    }
   </script>
 </body>
 </html>

@@ -34,12 +34,17 @@ class WebSmokeTest < Minitest::Test
   def test_browser_tab_favicon_is_linked_and_served
     homepage = request('/')
     assert_includes homepage.body, '<link rel="icon" type="image/svg+xml" href="/favicon.svg">'
+    assert_includes homepage.body, '<script src="/theme.js"></script>'
     icon = request('/favicon.svg')
     assert_equal '200', icon.code
     assert_equal 'image/svg+xml; charset=utf-8', icon.fetch('content-type')
     assert_equal 'nosniff', icon.fetch('x-content-type-options')
     expected = File.binread(File.expand_path('../web/favicon.svg', __dir__))
     assert_equal expected, icon.body.b
+    theme_js = request('/theme.js')
+    assert_equal '200', theme_js.code
+    assert_equal 'text/javascript; charset=utf-8', theme_js.fetch('content-type')
+    assert_includes theme_js.body, 'ThemeController'
   end
 
   def test_public_reference_matches_repository_example_and_generates
