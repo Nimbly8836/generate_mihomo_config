@@ -1450,32 +1450,75 @@ class GenerateMihomoConfigTest < Minitest::Test
         assert_includes sniffer.fetch('skip-domain'), '+.io.mi.com'
 
         rules = config.fetch('rules')
+        openai_policy = mode == 'simple' ? 'ai' : 'openai'
         gemini_policy = mode == 'simple' ? 'ai' : 'gemini'
         claude_policy = mode == 'simple' ? 'ai' : 'claude'
         copilot_policy = mode == 'simple' ? 'ai' : 'copilot'
         google_domain_idx = rules.index("RULE-SET,google_domain,#{mode == 'simple' ? 'ai' : 'google'}")
+        webrtc_udp_idx = rules.index('AND,((NETWORK,UDP),(DST-PORT,3478/5349/5350/19302)),webrtc')
+
+        %w[chatgpt.livekit.cloud turn.livekit.cloud host.livekit.cloud].each do |domain|
+          voice_rule = "DOMAIN-SUFFIX,#{domain},#{openai_policy}"
+          voice_idx = rules.index(voice_rule)
+          refute_nil voice_idx, "missing #{voice_rule}"
+          assert_operator voice_idx, :<, webrtc_udp_idx, "#{voice_rule} must precede global webrtc UDP port rule"
+        end
 
         [
+          "DOMAIN,openai-api.arkoselabs.com,#{openai_policy}",
+          "DOMAIN,client-api.arkoselabs.com,#{openai_policy}",
+          "DOMAIN,tcr9i.chat.openai.com,#{openai_policy}",
           "DOMAIN,waa-pa.clients6.google.com,#{gemini_policy}",
           "DOMAIN,ogads-pa.clients6.google.com,#{gemini_policy}",
+          "DOMAIN,daily-cloudcode-pa.sandbox.googleapis.com,#{gemini_policy}",
+          "DOMAIN,aitestkitchen.withgoogle.com,#{gemini_policy}",
           "DOMAIN-SUFFIX,ogs.google.com,#{gemini_policy}",
           "DOMAIN-SUFFIX,optimizationguide-pa.googleapis.com,#{gemini_policy}",
           "DOMAIN-SUFFIX,developerprofiles-pa.googleapis.com,#{gemini_policy}",
           "DOMAIN-KEYWORD,aiplatform.googleapis.com,#{gemini_policy}",
           "DOMAIN-SUFFIX,colab.google,#{gemini_policy}",
           "DOMAIN-SUFFIX,colab.research.google.com,#{gemini_policy}",
+          "DOMAIN-SUFFIX,projectmariner.google,#{gemini_policy}",
+          "DOMAIN-SUFFIX,veo.google,#{gemini_policy}",
           "DOMAIN-SUFFIX,aistudio.google.com,#{gemini_policy}",
           "DOMAIN-SUFFIX,proactivebackend-pa.googleapis.com,#{gemini_policy}",
           "DOMAIN-SUFFIX,claude.com,#{claude_policy}",
           "DOMAIN-SUFFIX,clau.de,#{claude_policy}",
           "DOMAIN-SUFFIX,copilot.com,#{copilot_policy}",
-          "DOMAIN-SUFFIX,copilot.cloud.microsoft,#{copilot_policy}"
+          "DOMAIN-SUFFIX,copilot.cloud.microsoft,#{copilot_policy}",
+          'RULE-SET,jetbrains_ai_domain,ai',
+          'RULE-SET,elevenlabs_domain,ai',
+          'DOMAIN-REGEX,^bedrock(-runtime|-agent|-agent-runtime)?\.[a-z0-9-]+\.amazonaws\.com$,ai',
+          'DOMAIN-SUFFIX,openai.azure.com,ai',
+          'DOMAIN-SUFFIX,build.nvidia.com,ai',
+          'DOMAIN-SUFFIX,lmarena.ai,ai',
+          'DOMAIN-SUFFIX,zed.dev,ai',
+          'DOMAIN-SUFFIX,novita.ai,ai',
+          'DOMAIN-SUFFIX,cartesia.ai,ai'
         ].each do |rule|
           idx = rules.index(rule)
           refute_nil idx, "missing #{rule}"
           assert_operator idx, :<, google_domain_idx, "#{rule} must precede google_domain"
           assert_operator idx, :<, rules.index('RULE-SET,ai_domain,ai'), "#{rule} must precede ai_domain"
         end
+
+        microsoft_policy = mode == 'simple' ? 'cloud' : 'microsoft'
+        onedrive_policy = mode == 'simple' ? 'cloud' : 'onedrive'
+        ms_cn_idx = rules.index('RULE-SET,microsoft_cn_domain,china')
+        bing_cn_idx = rules.index('RULE-SET,bing_cn_domain,china')
+        onedrive_idx = rules.index("RULE-SET,onedrive_domain,#{onedrive_policy}")
+        ms_idx = rules.index("RULE-SET,microsoft_domain,#{microsoft_policy}")
+        dev_idx = rules.index('RULE-SET,dev_domain,dev')
+        ehentai_idx = rules.index('RULE-SET,ehentai_domain,adult')
+        porn_idx = rules.index('RULE-SET,porn_domain,adult')
+        [ms_cn_idx, bing_cn_idx, onedrive_idx, ms_idx, dev_idx, ehentai_idx, porn_idx].each { |i| refute_nil i }
+        assert_operator ms_cn_idx, :<, onedrive_idx
+        assert_operator bing_cn_idx, :<, ms_idx
+        assert_operator google_domain_idx, :<, dev_idx
+        assert_operator ms_idx, :<, dev_idx
+        assert_operator dev_idx, :<, ehentai_idx
+        assert_operator ehentai_idx, :<, porn_idx
+
         assert_mihomo_valid(output_path) if mihomo_available?
       end
     end
@@ -1483,12 +1526,17 @@ class GenerateMihomoConfigTest < Minitest::Test
 
   def test_ai_ipv4_dns_is_opt_in_and_does_not_disable_global_ipv6
     key = 'rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain'
-    extra_rs_key = 'rule-set:xai_domain,perplexity_domain,groq_domain,cursor_domain,windsurf_domain,poe_domain,huggingface_domain,meta_ai_domain'
+    extra_rs_key = 'rule-set:xai_domain,perplexity_domain,groq_domain,cursor_domain,windsurf_domain,poe_domain,huggingface_domain,meta_ai_domain,jetbrains_ai_domain,elevenlabs_domain'
+    youtube_rs_key = 'rule-set:youtube_domain'
     google_rs_key = 'rule-set:googlefcm_domain,google_domain,google_cn_domain'
     google_fakeip_key = 'rule-set:google_domain,google_cn_domain'
     extra_matchers = %w[
       waa-pa.clients6.google.com
       ogads-pa.clients6.google.com
+      daily-cloudcode-pa.sandbox.googleapis.com
+      autopush-cloudcode-pa.sandbox.googleapis.com
+      aitestkitchen.withgoogle.com
+      mariner.google.com
       +.ogs.google.com
       +.optimizationguide-pa.googleapis.com
       +.developerprofiles-pa.googleapis.com
@@ -1500,9 +1548,27 @@ class GenerateMihomoConfigTest < Minitest::Test
       +.idx.google.com
       +.firebase.studio
       +.opal.withgoogle.com
+      +.projectmariner.google
+      +.veo.google
+      +.imagen.google
+      +.whisk.google
     ]
     extra_key = extra_matchers.join(',')
-    ai_domain_matchers_sample = %w[+.sora.com +.claude.gg +.models.github.ai +.openrouter.ai +.midjourney.com +.mistral.ai +.suno.com]
+    ai_domain_matchers_sample = %w[
+      openai-api.arkoselabs.com
+      bedrock-runtime.*.amazonaws.com
+      +.openai.azure.com
+      +.build.nvidia.com
+      +.sora.com
+      +.claude.gg
+      +.models.github.ai
+      +.openrouter.ai
+      +.lmarena.ai
+      +.zed.dev
+      +.midjourney.com
+      +.mistral.ai
+      +.suno.com
+    ]
     [false, true].each do |split|
       %w[basic compat].each do |filter_mode|
         values = empty_provider_values([]).merge('web_secret' => 'test-only', 'dns_split_cn_foreign' => split,
@@ -1512,6 +1578,7 @@ class GenerateMihomoConfigTest < Minitest::Test
           baseline = config
           refute config.fetch('dns').fetch('nameserver-policy', {}).key?(key)
           refute config.fetch('dns').fetch('nameserver-policy', {}).key?(extra_rs_key)
+          refute config.fetch('dns').fetch('nameserver-policy', {}).key?(youtube_rs_key)
           refute config.fetch('dns').fetch('nameserver-policy', {}).key?(google_rs_key)
           refute config.fetch('dns').fetch('nameserver-policy', {}).key?(extra_key)
           refute_includes config.fetch('dns').fetch('fake-ip-filter'), key
@@ -1523,6 +1590,7 @@ class GenerateMihomoConfigTest < Minitest::Test
         with_generated_config(values.merge('ai_ipv4_only' => false)) { |config, _path| assert_equal baseline, config }
         with_generated_config(values.merge('ai_ipv4_only' => true)) do |config, path|
           dns = config.fetch('dns')
+          policy = dns.fetch('nameserver-policy')
           assert_equal true, config.fetch('ipv6')
           assert_equal true, dns.fetch('ipv6')
           assert_equal 'fc00::/18', dns.fetch('fake-ip-range6')
@@ -1533,27 +1601,30 @@ class GenerateMihomoConfigTest < Minitest::Test
           assert_includes dns.fetch('fake-ip-filter'), google_fakeip_key
           extra_matchers.each { |matcher| assert_includes dns.fetch('fake-ip-filter'), matcher }
           ai_domain_matchers_sample.each { |matcher| assert_includes dns.fetch('fake-ip-filter'), matcher }
-          ai_domain_policy_keys = dns.fetch('nameserver-policy').keys.select do |k|
+          assert_operator policy.keys.index(youtube_rs_key), :<, policy.keys.index(google_rs_key)
+          assert_equal dns.fetch('nameserver'), policy.fetch(youtube_rs_key)
+          policy.fetch(youtube_rs_key).each { |url| refute_includes url, 'disable-ipv6=true' }
+          ai_domain_policy_keys = policy.keys.select do |k|
             ai_domain_matchers_sample.any? { |matcher| k.split(',').include?(matcher) }
           end
           refute_empty ai_domain_policy_keys
           ai_domain_policy_keys.each { |k| assert_operator k.bytesize, :<, 1024 }
-          ai_domain_matchers = dns.fetch('nameserver-policy').keys
-                                  .reject { |k| ['rule-set:private', 'rule-set:cn', key, extra_rs_key, google_rs_key, extra_key].include?(k) }
+          ai_domain_matchers = policy.keys
+                                  .reject { |k| ['rule-set:private', 'rule-set:cn', key, extra_rs_key, youtube_rs_key, google_rs_key, extra_key].include?(k) }
                                   .flat_map { |k| k.split(',') }
           ai_domain_matchers_sample.each { |matcher| assert_includes ai_domain_matchers, matcher }
           assert_equal baseline.fetch('dns').fetch('fake-ip-filter'),
                        dns.fetch('fake-ip-filter') - [key, extra_rs_key, google_fakeip_key, *extra_matchers, *ai_domain_matchers]
           [key, extra_rs_key, google_rs_key, extra_key, *ai_domain_policy_keys].each do |policy_key|
-            dns.fetch('nameserver-policy').fetch(policy_key).each do |url|
+            policy.fetch(policy_key).each do |url|
               assert_includes url, '#ai&disable-ipv6=true&disable-qtype-65=true'
             end
           end
           key.delete_prefix('rule-set:').split(',').each do |name|
             assert_equal 'domain', config.fetch('rule-providers').fetch(name).fetch('behavior')
           end
-          assert dns.fetch('nameserver-policy').key?('rule-set:cn') if split
-          assert_equal ['rcode://success'], dns.fetch('nameserver-policy').fetch('rule-set:private')
+          assert policy.key?('rule-set:cn') if split
+          assert_equal ['rcode://success'], policy.fetch('rule-set:private')
           refute dns.key?('fallback')
           refute dns.key?('fallback-filter')
           rules = config.fetch('rules')
@@ -1563,9 +1634,12 @@ class GenerateMihomoConfigTest < Minitest::Test
           assert_includes rules, ruleset_reject
           refute_nil extra_reject
           assert_includes rules, google_reject
+          assert_includes extra_reject, '(DOMAIN,openai-api.arkoselabs.com)'
           assert_includes extra_reject, '(DOMAIN-SUFFIX,chatgpt.com)'
           assert_includes extra_reject, '(DOMAIN-SUFFIX,claude.ai)'
           assert_includes extra_reject, '(DOMAIN-SUFFIX,openrouter.ai)'
+          assert_includes extra_reject, '(DOMAIN-SUFFIX,openai.azure.com)'
+          assert_includes extra_reject, '(DOMAIN-REGEX,^bedrock(-runtime|-agent|-agent-runtime)?\.[a-z0-9-]+\.amazonaws\.com$)'
           assert_includes extra_reject, '(DOMAIN-KEYWORD,aiplatform.googleapis.com)'
           openai_idx = rules.index('RULE-SET,openai_domain,ai')
           youtube_idx = rules.index('RULE-SET,youtube_domain,media')

@@ -734,21 +734,21 @@ others
 
 ## 规则来源
 
-默认提供 **65 个独立更新的规则提供者**，不是把少量手写域名当作全部覆盖。
+默认提供 **71 个独立更新的规则提供者**，不是把少量手写域名当作全部覆盖。
 服务规则主要来自 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)，广告另保留旧版的
 [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters)。
 
 | 类别 | 内置 provider | 说明 |
 | --- | --- | --- |
 | 基础域名 | `ads`、`private`、`cn`、`non_cn`、`tracker` | 保留原有入口 |
-| AI / Google | `openai_domain`、`claude_domain`、`gemini_domain`、`copilot_domain`、`xai_domain`、`perplexity_domain`、`groq_domain`、`cursor_domain`、`windsurf_domain`、`poe_domain`、`huggingface_domain`、`meta_ai_domain`、`ai_domain`、`googlefcm_domain`、`google_domain`、`google_cn_domain` | 专用 AI 集 + 综合 AI 集 + 模板补充域名；Google 域名/IP 归入 `ai`（detailed 模式下归入 `google` → `ai`），且位于 `youtube_domain` 之后以免影响 YouTube 归类 |
+| AI / Google | `openai_domain`、`claude_domain`、`gemini_domain`、`copilot_domain`、`xai_domain`、`perplexity_domain`、`groq_domain`、`cursor_domain`、`windsurf_domain`、`poe_domain`、`huggingface_domain`、`meta_ai_domain`、`jetbrains_ai_domain`、`elevenlabs_domain`、`ai_domain`、`googlefcm_domain`、`google_domain`、`google_cn_domain` | 专用 AI 集 + 综合 AI 集 + 模板补充（含 OpenAI LiveKit 语音前置、Arkose 人机验证、Azure OpenAI / AWS Bedrock / NVIDIA NIM 等云端 AI API 及海外 Agent/多模态域名）；Google 域名/IP 归入 `ai`（detailed 模式下归入 `google` → `ai`），且规则层与 `ai_ipv4_only` DNS 层均位于 `youtube_domain` 之后以免影响 YouTube |
 | 游戏 | `steam_cn_domain`、`steam_domain`、`epic_domain`、`blizzard_domain`、`ps_domain`、`xbox_domain`、`nintendo_domain`、`games_domain` | 平台集 + 游戏综合集 |
 | 媒体 | `youtube_domain`、`netflix_domain`、`disney_domain`、`prime_domain`、`hbo_domain`、`twitch_domain`、`spotify_domain`、`tiktok_domain`、`bilibili_domain`、`biliintl_domain`、`bahamut_domain` | 保留国内/海外媒体的匹配覆盖 |
 | 通信 | `telegram_domain`、`discord_domain`、`whatsapp_domain`、`twitter_domain`、`facebook_domain`、`instagram_domain`、`reddit_domain` | 按 simple/detailed 路由到父组或服务组 |
-| 开发/云服务 | `github_domain`、`gitlab_domain`、`docker_domain`、`apple_update_domain`、`apple_domain`、`apple_cn_domain`、`microsoft_domain`、`onedrive_domain` | OneDrive 先于 Microsoft；AI 先于 GitHub |
-| 成人内容 | `ehentai_domain` | 路由到 `adult` |
-| IP | `private_ip`、`google_ip`、`netflix_ip`、`telegram_ip`、`twitter_ip`、`cn_ip` | `behavior: ipcidr`，其中 `google_ip` 归入 `ai` / `google` |
-| 广告聚合 | `adblock_mihomo` | 217heidai 同系列 MRS 版，与 `ads` 一起进入 `ad_block` |
+| 开发/云服务 | `github_domain`、`gitlab_domain`、`docker_domain`、`dev_domain`、`apple_update_domain`、`apple_domain`、`apple_cn_domain`、`microsoft_cn_domain`、`bing_cn_domain`、`microsoft_domain`、`onedrive_domain` | `microsoft_cn_domain` / `bing_cn_domain` 先于 Microsoft 直连；OneDrive 先于 Microsoft；`dev_domain` 兜底开发者生态（位于 Google/Apple/Microsoft 之后） |
+| 成人内容 | `ehentai_domain`、`porn_domain` | 路由到 `adult` |
+| IP | `private_ip`、`google_ip`、`netflix_ip`、`telegram_ip`、`twitter_ip`、`facebook_ip`、`cn_ip` | `behavior: ipcidr`，其中 `google_ip` 归入 `ai` / `google` |
+| 广告聚合 | `adblock_mihomo`、`awavenue_ads` | 217heidai 与秋风广告规则 MRS 版，与 `ads` 一起进入 `ad_block` |
 
 MetaCubeX 的域名集使用 `meta/geo/geosite/*.mrs`，IP 集使用 `meta/geo/geoip/*.mrs`，每 24 小时刷新；
 `adblock_mihomo` 使用 `main/rules/adblockmihomo.mrs`，每 8 小时刷新；两者均通过 `testingcf.jsdelivr.net` 镜像直连拉取（与 `geox-url` 一致）。

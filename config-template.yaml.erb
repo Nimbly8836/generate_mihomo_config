@@ -170,12 +170,17 @@ dns:
       - "rcode://success"
 <% if ai_ipv4_only -%>
     # AI 与 Google 经 ai 策略组查询国外 DNS，同时过滤 AAAA/HTTPS 地址提示。
+    # YouTube 先于 google_domain 保持正常解析（google.mrs 含 youtube 域名），不强制 IPv4 或转到 #ai。
     "rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain":
 <% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
       - <%= yaml_dns_entry(server) %>
 <% end -%>
     <%= yaml_scalar("rule-set:#{TemplateContext::AI_EXTRA_RULESET_NAMES.join(',')}") %>:
 <% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
+      - <%= yaml_dns_entry(server) %>
+<% end -%>
+    "rule-set:youtube_domain":
+<% (dns_split_cn_foreign ? dns_foreign_nameservers('proxy') : dns_domestic_nameservers).each do |server| -%>
       - <%= yaml_dns_entry(server) %>
 <% end -%>
     <%= yaml_scalar("rule-set:#{TemplateContext::AI_GOOGLE_RULESET_NAMES.join(',')}") %>:
@@ -836,13 +841,17 @@ rules:
   - RULE-SET,adblock_mihomo,ad_block
   - RULE-SET,awavenue_ads,ad_block
   - RULE-SET,ads,ad_block
+<% route = ->(simple, detailed) { group_mode == 'detailed' ? detailed : simple } -%>
 <% TemplateContext::WEBRTC_STUN_DOMAINS.each do |domain| -%>
   - DOMAIN,<%= domain %>,webrtc
+<% end -%>
+  # ChatGPT LiveKit 实时语音 TURN 域名置于全局 WebRTC 端口拦截之前，避免 webrtc 设为 REJECT 时误杀 AI 语音。
+<% TemplateContext::OPENAI_VOICE_SUFFIX_DOMAINS.each do |domain| -%>
+  - DOMAIN-SUFFIX,<%= domain %>,<%= route.call('ai', 'openai') %>
 <% end -%>
   - AND,((NETWORK,UDP),(DST-PORT,3478/5349/5350/19302)),webrtc
   - RULE-SET,tracker,download
 
-<% route = ->(simple, detailed) { group_mode == 'detailed' ? detailed : simple } -%>
 <% if ai_ipv4_only -%>
   # AI IPv6 规则层硬拦截：防止缓存/DoH/SVCB 漏网的 IPv6 连接尝试直出或卡顿，立即 REJECT 促使其切回 IPv4。
 <% ai_ipv6_reject_rules.each do |rule| -%>
@@ -867,6 +876,9 @@ rules:
   - DOMAIN-SUFFIX,openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,openaicomproductionae4b.blob.core.windows.net,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,production-openaicom-storage.azureedge.net,<%= route.call('ai', 'openai') %>
+<% TemplateContext::OPENAI_CAPTCHA_EXACT_DOMAINS.each do |domain| -%>
+  - DOMAIN,<%= domain %>,<%= route.call('ai', 'openai') %>
+<% end -%>
   - DOMAIN-SUFFIX,anthropic.com,<%= route.call('ai', 'claude') %>
   - DOMAIN-SUFFIX,anthropic.org,<%= route.call('ai', 'claude') %>
   - DOMAIN-SUFFIX,claude.ai,<%= route.call('ai', 'claude') %>
@@ -921,10 +933,11 @@ rules:
   - DOMAIN-SUFFIX,models.github.ai,<%= route.call('ai', 'copilot') %>
   - DOMAIN-SUFFIX,models.inference.ai.azure.com,<%= route.call('ai', 'copilot') %>
 
-  # 其他主流海外 AI 平台、编程 Agent、推理 API 与多模态服务。
+  # 其他主流海外 AI 平台、编程 Agent、云端 AI API 与多模态服务。
 <% TemplateContext::AI_EXTRA_RULESET_NAMES.each do |name| -%>
   - RULE-SET,<%= name %>,ai
 <% end -%>
+  - DOMAIN-REGEX,<%= TemplateContext::AWS_BEDROCK_DOMAIN_REGEX %>,ai
 <% TemplateContext::AI_EXTRA_SUFFIX_DOMAINS.each do |domain| -%>
   - DOMAIN-SUFFIX,<%= domain %>,ai
 <% end -%>
@@ -984,9 +997,15 @@ rules:
   - RULE-SET,apple_update_domain,apple_download
   - RULE-SET,apple_domain,apple
   - RULE-SET,apple_cn_domain,apple
+  # 微软与必应国内子集先于全球集合直连，避免 Windows 更新、微软国内 CDN 与国内必应绕代理。
+  - RULE-SET,microsoft_cn_domain,china
+  - RULE-SET,bing_cn_domain,china
   - RULE-SET,onedrive_domain,<%= route.call('cloud', 'onedrive') %>
   - RULE-SET,microsoft_domain,<%= route.call('cloud', 'microsoft') %>
+  # 开发者生态综合兜底（置于 Google/Apple/Microsoft 之后，避免抢占上述厂商规则）。
+  - RULE-SET,dev_domain,dev
   - RULE-SET,ehentai_domain,adult
+  - RULE-SET,porn_domain,adult
 
   # 恢复旧版服务 IP 分流；放在服务域名之后，避免共享 IP 抢先匹配。
   - RULE-SET,google_ip,<%= route.call('ai', 'google') %>,no-resolve

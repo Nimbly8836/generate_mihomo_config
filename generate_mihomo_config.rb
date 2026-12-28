@@ -185,6 +185,7 @@ class TemplateContext
     'groq_domain' => 'groq', 'cursor_domain' => 'cursor',
     'windsurf_domain' => 'windsurf', 'poe_domain' => 'poe',
     'huggingface_domain' => 'huggingface', 'meta_ai_domain' => 'meta-ai',
+    'jetbrains_ai_domain' => 'jetbrains-ai', 'elevenlabs_domain' => 'elevenlabs',
     'ai_domain' => 'category-ai-!cn',
     'steam_cn_domain' => 'steam@cn', 'steam_domain' => 'steam', 'epic_domain' => 'epicgames',
     'blizzard_domain' => 'blizzard', 'ps_domain' => 'playstation',
@@ -197,9 +198,12 @@ class TemplateContext
     'whatsapp_domain' => 'whatsapp', 'twitter_domain' => 'twitter',
     'facebook_domain' => 'facebook', 'instagram_domain' => 'instagram', 'reddit_domain' => 'reddit',
     'github_domain' => 'github', 'gitlab_domain' => 'gitlab', 'docker_domain' => 'docker',
+    'dev_domain' => 'category-dev',
     'googlefcm_domain' => 'googlefcm', 'google_domain' => 'google', 'google_cn_domain' => 'google-cn',
     'apple_update_domain' => 'apple-update', 'apple_domain' => 'apple', 'apple_cn_domain' => 'apple-cn',
-    'microsoft_domain' => 'microsoft', 'onedrive_domain' => 'onedrive', 'ehentai_domain' => 'ehentai'
+    'microsoft_cn_domain' => 'microsoft@cn', 'bing_cn_domain' => 'bing@cn',
+    'microsoft_domain' => 'microsoft', 'onedrive_domain' => 'onedrive',
+    'ehentai_domain' => 'ehentai', 'porn_domain' => 'category-porn'
   }.freeze
   BUILTIN_IP_RULE_SOURCES = {
     'private_ip' => 'private', 'google_ip' => 'google', 'netflix_ip' => 'netflix',
@@ -207,10 +211,26 @@ class TemplateContext
   }.freeze
   BUILTIN_RULE_PROVIDER_NAMES = (BUILTIN_DOMAIN_RULE_SOURCES.keys + BUILTIN_IP_RULE_SOURCES.keys +
                                  %w[adblock_mihomo awavenue_ads]).freeze
+  # OpenAI LiveKit real-time voice TURN domains placed ahead of the global WebRTC UDP port rule.
+  OPENAI_VOICE_SUFFIX_DOMAINS = %w[
+    chatgpt.livekit.cloud
+    turn.livekit.cloud
+    host.livekit.cloud
+  ].freeze
+  # OpenAI Arkose captcha domains not covered by openai.mrs; must share the same exit IP as ChatGPT.
+  OPENAI_CAPTCHA_EXACT_DOMAINS = %w[
+    openai-api.arkoselabs.com
+    client-api.arkoselabs.com
+    tcr9i.chat.openai.com
+  ].freeze
   # Supplemental Gemini / Google AI domains not yet covered by MetaCubeX google-gemini.mrs.
   GEMINI_EXTRA_EXACT_DOMAINS = %w[
     waa-pa.clients6.google.com
     ogads-pa.clients6.google.com
+    daily-cloudcode-pa.sandbox.googleapis.com
+    autopush-cloudcode-pa.sandbox.googleapis.com
+    aitestkitchen.withgoogle.com
+    mariner.google.com
   ].freeze
   GEMINI_EXTRA_SUFFIX_DOMAINS = %w[
     ogs.google.com
@@ -224,9 +244,26 @@ class TemplateContext
     idx.google.com
     firebase.studio
     opal.withgoogle.com
+    projectmariner.google
+    veo.google
+    imagen.google
+    whisk.google
   ].freeze
-  # Comprehensive overseas AI platforms, coding agents, API aggregators, and multimodal services.
+  # AWS Bedrock regional endpoints (matched via regex in rules and wildcards in DNS).
+  AWS_BEDROCK_DOMAIN_REGEX = '^bedrock(-runtime|-agent|-agent-runtime)?\.[a-z0-9-]+\.amazonaws\.com$'
+  AWS_BEDROCK_DNS_MATCHERS = %w[
+    bedrock.*.amazonaws.com
+    bedrock-runtime.*.amazonaws.com
+    bedrock-agent.*.amazonaws.com
+    bedrock-agent-runtime.*.amazonaws.com
+  ].freeze
+  # Comprehensive overseas AI platforms, coding agents, cloud AI APIs, API aggregators, and multimodal services.
   AI_EXTRA_SUFFIX_DOMAINS = %w[
+    openai.azure.com
+    services.ai.azure.com
+    cognitiveservices.azure.com
+    build.nvidia.com
+    integrate.api.nvidia.com
     x.ai
     grok.com
     perplexity.ai
@@ -247,11 +284,26 @@ class TemplateContext
     manus.ai
     factory.ai
     ampcode.com
+    zed.dev
+    tabnine.com
+    sourcegraph.com
+    cody.dev
+    supermaven.com
+    warp.dev
+    kilocode.ai
+    roocode.com
     v0.dev
     v0.app
+    vusercontent.net
     lovable.dev
     bolt.new
+    bolt.host
+    webcontainer.io
     replit.com
+    replit.app
+    smithery.ai
+    glama.ai
+    composio.dev
     openrouter.ai
     together.ai
     together.xyz
@@ -265,15 +317,39 @@ class TemplateContext
     sambanova.ai
     deepinfra.com
     chutes.ai
+    novita.ai
+    nebius.com
+    nebius.ai
+    hyperbolic.xyz
+    baseten.co
+    modal.com
+    runpod.io
+    vast.ai
+    lambda.ai
+    lambdalabs.com
+    lepton.ai
+    friendli.ai
+    featherless.ai
     mistral.ai
     cohere.com
     cohere.ai
+    ai21.com
+    voyageai.com
+    jina.ai
     huggingface.co
     hf.co
     hf.space
     poe.com
     meta.ai
     llama.com
+    lmarena.ai
+    chatbotarena.ai
+    you.com
+    phind.com
+    kagi.com
+    devv.ai
+    consensus.app
+    elicit.com
     midjourney.com
     stability.ai
     dreamstudio.ai
@@ -282,13 +358,31 @@ class TemplateContext
     blackforestlabs.ai
     bfl.ai
     civitai.com
+    krea.ai
+    recraft.ai
+    tensor.art
+    seaart.ai
+    playground.com
     runwayml.com
     lumalabs.ai
     pika.art
+    klingai.com
+    hailuoai.video
+    vidu.com
+    pixverse.ai
+    hedra.com
+    higgsfield.ai
     suno.com
     suno.ai
     udio.com
     elevenlabs.io
+    elevenlabs.com
+    elevenlabsusercontent.com
+    cartesia.ai
+    deepgram.com
+    assemblyai.com
+    fish.audio
+    play.ht
     heygen.com
     synthesia.io
     character.ai
@@ -301,6 +395,9 @@ class TemplateContext
     gamma.app
     langchain.com
     langfuse.com
+    llamaindex.ai
+    llamacloud.ai
+    pydantic.ai
     dify.ai
   ].freeze
   GEMINI_EXTRA_DNS_MATCHERS = (
@@ -320,14 +417,17 @@ class TemplateContext
     models.inference.ai.azure.com
   ].freeze
   AI_EXTRA_DOMAIN_DNS_MATCHERS = (
+    OPENAI_CAPTCHA_EXACT_DOMAINS +
+    AWS_BEDROCK_DNS_MATCHERS +
     (AI_CORE_EXTRA_SUFFIX_DOMAINS + AI_EXTRA_SUFFIX_DOMAINS).uniq.map { |domain| "+.#{domain}" } -
     GEMINI_EXTRA_DNS_MATCHERS
-  ).freeze
+  ).uniq.freeze
   # YAML 1.2 implicit mapping keys must stay well under 1024 characters; chunk into readable groups.
   AI_EXTRA_DOMAIN_DNS_POLICY_KEYS = AI_EXTRA_DOMAIN_DNS_MATCHERS.each_slice(20).map { |group| group.join(',') }.freeze
   AI_EXTRA_RULESET_NAMES = %w[
     xai_domain perplexity_domain groq_domain cursor_domain
     windsurf_domain poe_domain huggingface_domain meta_ai_domain
+    jetbrains_ai_domain elevenlabs_domain
   ].freeze
   AI_GOOGLE_RULESET_NAMES = %w[googlefcm_domain google_domain google_cn_domain].freeze
   AI_GOOGLE_FAKEIP_RULESET_NAMES = %w[google_domain google_cn_domain].freeze
@@ -337,10 +437,12 @@ class TemplateContext
   ].map { |name| "(RULE-SET,#{name})" }.freeze
   AI_IPV6_REJECT_EXTRA_CONDITIONS = (
     GEMINI_EXTRA_EXACT_DOMAINS.map { |domain| "(DOMAIN,#{domain})" } +
+    OPENAI_CAPTCHA_EXACT_DOMAINS.map { |domain| "(DOMAIN,#{domain})" } +
     GEMINI_EXTRA_SUFFIX_DOMAINS.reject { |domain| domain == 'aiplatform.googleapis.com' }
                                .map { |domain| "(DOMAIN-SUFFIX,#{domain})" } +
     [
       '(DOMAIN-KEYWORD,aiplatform.googleapis.com)',
+      "(DOMAIN-REGEX,#{AWS_BEDROCK_DOMAIN_REGEX})",
       '(DOMAIN-SUFFIX,chatgpt.com)',
       '(DOMAIN-SUFFIX,openai.com)',
       '(DOMAIN-SUFFIX,oaistatic.com)',
