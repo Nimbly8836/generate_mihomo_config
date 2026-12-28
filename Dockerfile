@@ -23,6 +23,7 @@ COPY generate_mihomo_config.rb config-template.yaml.erb web_server.rb ./
 COPY lib/wireguard_config.rb lib/failover_config.rb lib/subscription_store.rb lib/subscription_crypto.rb lib/web_security.rb ./lib/
 COPY web/index.html ./web/index.html
 COPY web/favicon.svg ./web/favicon.svg
+COPY web/theme.js ./web/theme.js
 COPY config-values.example.yaml ./config-values.example.yaml
 COPY web/meta-json-schema.json ./web/meta-json-schema.json
 COPY web/vendor/codemirror/codemirror.js \

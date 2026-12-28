@@ -1,6 +1,28 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { test } = require('node:test');
 const Theme = require('../web/theme.js');
+
+test('Docker image allowlist includes every public asset served by web_server.rb', () => {
+  const root = path.join(__dirname, '..');
+  const serverRb = fs.readFileSync(path.join(root, 'web_server.rb'), 'utf8');
+  const publicBlockMatch = serverRb.match(/PUBLIC_FILES\s*=\s*\{([\s\S]*?)\}\.freeze/);
+  assert.ok(publicBlockMatch, 'PUBLIC_FILES block must exist in web_server.rb');
+  const publicBlock = publicBlockMatch[1];
+  const dockerfile = fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8');
+  const dockerignore = fs.readFileSync(path.join(root, '.dockerignore'), 'utf8');
+
+  const webMatches = [...publicBlock.matchAll(/File\.join\(WEB_ROOT,\s*'([^']+)'\)/g)].map(m => `web/${m[1]}`);
+  const rootMatches = [...publicBlock.matchAll(/File\.join\(ROOT,\s*'([^']+)'\)/g)].map(m => m[1]);
+  const publicFiles = [...new Set([...webMatches, ...rootMatches])];
+  assert.ok(publicFiles.includes('web/theme.js'), 'web/theme.js must be served by web_server.rb');
+
+  for (const rel of publicFiles) {
+    assert.ok(dockerfile.includes(rel), `Dockerfile must COPY ${rel}`);
+    assert.ok(dockerignore.includes(`!${rel}`), `.dockerignore must allow !${rel}`);
+  }
+});
 
 function parsePolygon(str) {
   const match = str.match(/^polygon\((.+)\)$/);

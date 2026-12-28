@@ -14,6 +14,7 @@
 !web/
 !web/index.html
 !web/favicon.svg
+!web/theme.js
 !config-values.example.yaml
 !web/meta-json-schema.json
 !web/vendor/
