@@ -182,10 +182,18 @@
         return nextResolved;
       }
 
-      // Cleanly cancel any in-flight transition so rapid back-and-forth toggling never flickers or stalls.
+      // Cleanly cancel any in-flight or leftover transition animations so nothing persists onto future transitions.
       const currentRun = ++runId;
       if (activeAnimation && typeof activeAnimation.cancel === 'function') {
         try { activeAnimation.cancel(); } catch { /* Ignore */ }
+      }
+      if (doc && typeof doc.getAnimations === 'function') {
+        for (const anim of doc.getAnimations()) {
+          const targetPseudo = anim && anim.effect && anim.effect.pseudoElement;
+          if (targetPseudo === '::view-transition-old(root)' || targetPseudo === '::view-transition-new(root)') {
+            try { anim.cancel(); } catch { /* Ignore */ }
+          }
+        }
       }
       if (activeTransition && typeof activeTransition.skipTransition === 'function') {
         try { activeTransition.skipTransition(); } catch { /* Ignore */ }
@@ -239,6 +247,12 @@
         .catch(() => { /* Ignore AbortError on rapid re-toggle. */ })
         .finally(() => {
           if (currentRun !== runId) return;
+          // Critical: cancel the fill:forwards animation once the transition finishes,
+          // otherwise Chromium keeps the stale clip-path on ::view-transition-old/new(root)
+          // and breaks subsequent theme toggles.
+          if (activeAnimation && typeof activeAnimation.cancel === 'function') {
+            try { activeAnimation.cancel(); } catch { /* Ignore */ }
+          }
           activeAnimation = null;
           activeTransition = null;
           if (rootEl.classList) rootEl.classList.remove('theme-switching', 'theme-transition-reverse');

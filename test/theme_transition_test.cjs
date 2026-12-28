@@ -194,6 +194,7 @@ test('toggleTheme animates forward (new) on dark->light and reverse (old) on lig
   env.transitions[1].finishAll();
   await Promise.resolve();
   await Promise.resolve();
+  assert.equal(env.animations[1].cancelled, true, 'finished fill:forwards animation must be cancelled so clip-path does not persist onto subsequent toggles');
   assert.equal(env.classes.has('theme-transition-reverse'), false);
   assert.equal(env.classes.has('theme-switching'), false);
   assert.equal(applied.at(-1)[0], 'dark');
