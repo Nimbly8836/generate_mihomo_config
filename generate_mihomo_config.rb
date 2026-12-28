@@ -307,10 +307,31 @@ class TemplateContext
     GEMINI_EXTRA_EXACT_DOMAINS +
     GEMINI_EXTRA_SUFFIX_DOMAINS.map { |domain| "+.#{domain}" }
   ).freeze
+  AI_CORE_EXTRA_SUFFIX_DOMAINS = %w[
+    sora.com
+    ai.com
+    chat.com
+    openai.org
+    anthropic.org
+    claude.gg
+    servd-anthropic-website.b-cdn.net
+    copilot.github.com
+    models.github.ai
+    models.inference.ai.azure.com
+  ].freeze
+  AI_EXTRA_DOMAIN_DNS_MATCHERS = (
+    (AI_CORE_EXTRA_SUFFIX_DOMAINS + AI_EXTRA_SUFFIX_DOMAINS).uniq.map { |domain| "+.#{domain}" } -
+    GEMINI_EXTRA_DNS_MATCHERS
+  ).freeze
+  # YAML 1.2 implicit mapping keys must stay well under 1024 characters; chunk into readable groups.
+  AI_EXTRA_DOMAIN_DNS_POLICY_KEYS = AI_EXTRA_DOMAIN_DNS_MATCHERS.each_slice(20).map { |group| group.join(',') }.freeze
   AI_EXTRA_RULESET_NAMES = %w[
     xai_domain perplexity_domain groq_domain cursor_domain
     windsurf_domain poe_domain huggingface_domain meta_ai_domain
   ].freeze
+  AI_GOOGLE_RULESET_NAMES = %w[googlefcm_domain google_domain google_cn_domain].freeze
+  AI_GOOGLE_FAKEIP_RULESET_NAMES = %w[google_domain google_cn_domain].freeze
+  TUN_IPV6_ROUTE_EXCLUDE_ADDRESSES = %w[fe80::/10 ff00::/8].freeze
   AI_IPV6_REJECT_RULESET_CONDITIONS = %w[
     openai_domain claude_domain gemini_domain copilot_domain ai_domain
   ].map { |name| "(RULE-SET,#{name})" }.freeze
@@ -324,12 +345,10 @@ class TemplateContext
       '(DOMAIN-SUFFIX,openai.com)',
       '(DOMAIN-SUFFIX,oaistatic.com)',
       '(DOMAIN-SUFFIX,oaiusercontent.com)',
-      '(DOMAIN-SUFFIX,sora.com)',
       '(DOMAIN-SUFFIX,anthropic.com)',
       '(DOMAIN-SUFFIX,claude.ai)',
       '(DOMAIN-SUFFIX,claude.com)',
       '(DOMAIN-SUFFIX,clau.de)',
-      '(DOMAIN-SUFFIX,claude.gg)',
       '(DOMAIN-SUFFIX,claudeusercontent.com)',
       '(DOMAIN-SUFFIX,gemini.google.com)',
       '(DOMAIN-SUFFIX,gemini.google)',
@@ -341,12 +360,12 @@ class TemplateContext
       '(DOMAIN-SUFFIX,copilot.microsoft.com)',
       '(DOMAIN-SUFFIX,copilot.com)',
       '(DOMAIN-SUFFIX,copilot.cloud.microsoft)',
-      '(DOMAIN-SUFFIX,githubcopilot.com)',
-      '(DOMAIN-SUFFIX,models.github.ai)'
+      '(DOMAIN-SUFFIX,githubcopilot.com)'
     ] +
+    AI_CORE_EXTRA_SUFFIX_DOMAINS.map { |domain| "(DOMAIN-SUFFIX,#{domain})" } +
     AI_EXTRA_RULESET_NAMES.map { |name| "(RULE-SET,#{name})" } +
     AI_EXTRA_SUFFIX_DOMAINS.map { |domain| "(DOMAIN-SUFFIX,#{domain})" }
-  ).freeze
+  ).uniq.freeze
   DEFAULT_URL_TEST = {
     'url' => 'https://www.gstatic.com/generate_204',
     'interval' => 300,
@@ -456,6 +475,24 @@ class TemplateContext
     value
   end
 
+  def ipv6_enabled
+    value = @values.fetch('ipv6', false)
+    unless value == true || value == false
+      warn 'ipv6 must be true or false'
+      exit 1
+    end
+    value
+  end
+
+  def effective_ipv6_enabled?
+    overrides = @values['config_overrides']
+    if overrides.is_a?(Hash) && overrides.key?('ipv6')
+      overrides['ipv6'] == true
+    else
+      ipv6_enabled
+    end
+  end
+
   def ai_ipv4_only
     value = @values.fetch('ai_ipv4_only', false)
     unless value == true || value == false
@@ -472,6 +509,13 @@ class TemplateContext
       "AND,((IP-CIDR6,::/0,no-resolve),(OR,(#{AI_IPV6_REJECT_RULESET_CONDITIONS.join(',')}))),REJECT",
       "AND,((IP-CIDR6,::/0,no-resolve),(OR,(#{AI_IPV6_REJECT_EXTRA_CONDITIONS.join(',')}))),REJECT"
     ]
+  end
+
+  def google_ipv6_reject_rule
+    return nil unless ai_ipv4_only
+
+    conditions = AI_GOOGLE_RULESET_NAMES.map { |name| "(RULE-SET,#{name})" }.join(',')
+    "AND,((IP-CIDR6,::/0,no-resolve),(OR,(#{conditions}))),REJECT"
   end
 
   def fake_ip_filter_mode

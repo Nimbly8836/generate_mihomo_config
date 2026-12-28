@@ -42,8 +42,8 @@ HOST=127.0.0.1 PORT=4567 ruby web_server.rb
 生成成功后会自动弹出只读配置预览，可复制内容或点击“下载配置”保存为 `config.yaml`；页面外不再提供重复的下载按钮。
 若浏览器限制导致自动复制失败，会选中文本并提示手动复制。预览不会额外保存生成内容到浏览器；请妥善保管其中的订阅和密钥。
 
-表单的“高级配置 → 实验功能”中提供 **启用 IPv6** 和 **启用 IP4P（实验功能）** 开关，默认都不勾选。
-启用 IPv6 会生成 `ipv6: true`、`dns.ipv6: true` 和 `tun.inet6-address: [fdfe:dcba:9876::1/126]`；地址列表用于 TUN 网卡，不是 DNS fake-IP 池。已移除无效的 `tun.inet6` 布尔字段。TUN IPv6 仍需系统/上游支持；不会自动设置 `SKIP_SYSTEM_IPV6_CHECK=1`。有地址冲突时通过 `config_overrides.tun.inet6-address` 修改。
+表单的“更多设置 → 网络与防泄露”中提供 **启用 IPv6** 和 **启用 IP4P（实验功能）** 开关，默认都不勾选；YAML 模式也支持直接写顶层 `ipv6: true`。
+启用 `ipv6: true` 会同步生成 `ipv6: true`、`dns.ipv6: true`、`tun.inet6-address: [fdfe:dcba:9876::1/126]`，并在 `tun.route-exclude-address` 中自动排除链路本地（`fe80::/10`）与多播（`ff00::/8`）网段（不排除 `fc00::/18` 的 `fake-ip-range6`）。TUN IPv6 仍需系统/上游支持；不会自动设置 `SKIP_SYSTEM_IPV6_CHECK=1`。如需只开启节点/核心 IPv6 而关闭 DNS IPv6，或自定义地址/排除网段，仍可通过 `config_overrides` 覆写。
 启用 IP4P 后生成 `experimental.dialer-ip4p-convert: true`，不自动开启 IPv6 或修改 WG 节点；需要运行配置的 Mihomo 核心支持这个字段。这些开关只影响表单模式，YAML 模式仍以编辑内容为准。
 
 ### 国内外 DNS 分流
@@ -112,22 +112,20 @@ dns_mode: doh_ip
 - `dns_mode` 可与 `dns_split_cn_foreign`（开/关）和 `ai_ipv4_only` 自由组合；关闭分流（`dns_split_cn_foreign: false`）时，主 `nameserver` 同样跟随对应模式的国内/本地解析器。
 - `system` 模式依赖操作系统/DHCP 提供的本地 DNS；在部分 Linux `systemd-resolved`（`/etc/resolv.conf` 指向 `127.0.0.53`）搭配 TUN 的环境下可能出现读取失败或回环。遇到此类情况时，请通过 `config_overrides.dns` 显式指定实际网关/内网 DNS IP（如 `192.168.1.1`）。私有域名保护（`rule-set:private: ["rcode://success"]`）在三种模式下均保持一致，如需解析内网域名同样在 `config_overrides.dns.nameserver-policy` 中补充。
 
-### 保留 IPv6，仅让 AI 域名解析 IPv4
+### 保留 IPv6，仅让 AI / Google 域名解析 IPv4
 
-“高级配置 → 实验功能”新增 **AI 域名仅解析 IPv4**（默认关闭），可以和“启用 IPv6”同时勾选。YAML 写法如下，已有 `config_overrides` 时合并字段，不要重复键：
+“更多设置 → 网络与防泄露”提供 **AI / Google 网站强制仅走 IPv4**（默认关闭），可以和“启用 IPv6”同时勾选。YAML 写法只需两行顶层字段：
 
 ```yaml
+ipv6: true
 ai_ipv4_only: true
-config_overrides:
-  ipv6: true
-  dns:
-    ipv6: true
 ```
 
-此选项复用 `openai_domain / claude_domain / gemini_domain / copilot_domain / ai_domain` 与新增的 `xai_domain / perplexity_domain / groq_domain / cursor_domain / windsurf_domain / poe_domain / huggingface_domain / meta_ai_domain` 等 AI 域名规则集，以及模板额外补充的 Gemini 和海外 AI/Agent/API 域名（如 `waa-pa.clients6.google.com`、`aiplatform.googleapis.com`、`openrouter.ai`、`midjourney.com` 等）：
+此选项复用 `openai_domain / claude_domain / gemini_domain / copilot_domain / ai_domain`、`xai_domain / perplexity_domain / groq_domain / cursor_domain / windsurf_domain / poe_domain / huggingface_domain / meta_ai_domain` 与 Google 域名集（`googlefcm_domain / google_domain / google_cn_domain`），以及模板额外补充的 Gemini 和海外 AI/Agent/API 域名（如 `waa-pa.clients6.google.com`、`aiplatform.googleapis.com`、`openrouter.ai`、`midjourney.com` 等）：
 
 - 用 `nameserver-policy` 为匹配域名指定带 `disable-ipv6=true` 的 DoH，过滤 AAAA；同时设置 `disable-qtype-65=true`，过滤可能包含 `ipv6hint` 的 HTTPS DNS 记录（不是禁用 HTTPS 网站）。使用 Cloudflare / Google DoH，经 `#ai` 查询；不会被国内 DNS 策略或旧版 fallback 抢先。即使关闭普通 DNS 分流，该 AI 专用策略仍经 ai 出站。
-- 将同一组 AI 域名加入 blacklist 型 `fake-ip-filter`，使它们走真实 IPv4 解析。仅添加 nameserver-policy 不够：IPv6 fake-IP 合成可能绕过上游 AAAA 过滤。
+- 将同一组 AI / Google 域名加入 blacklist 型 `fake-ip-filter`，使它们走真实 IPv4 解析。仅添加 nameserver-policy 不够：IPv6 fake-IP 合成可能绕过上游 AAAA 过滤。
+- 在规则层增加 IPv6 硬拦截（`AND,((IP-CIDR6,::/0,no-resolve),...),REJECT`）促使漏网连接立即回退 IPv4；其中 Google 的 IPv6 拦截置于 `youtube_domain` 之后、`googlefcm_domain` 之前，避免误伤 YouTube。
 - 普通域名仍遵循原有 DNS 设置。模板提供 `fake-ip-range6: fc00::/18`，在 `dns.ipv6: true` 时支持普通域名的 IPv6 fake-IP；默认关闭 IPv6 的行为不变。
 - 可与 `dns_split_cn_foreign` 和 basic/compat 过滤列表共用，不改 AI 分流策略或代理组选择。开关自身不会自动开启全局 IPv6。
 
@@ -526,7 +524,7 @@ config_overrides:
 - 自定义字段仅透传，不安装插件、不保证当前核心识别；覆盖造成的无效策略引用等需自行校验。
 
 节点级字段（例如 WireGuard 的 `ip-version`、密钥、`allowed-ips`）继续写在 `local_proxies` 节点内，原样传递。
-只在 values 顶层填写 `ipv6`、`dns`、`experimental` 不会自动覆盖模板，必须放到 `config_overrides` 内。
+除顶层已提供的快捷开关（如 `ipv6`、`dns_mode`、`ai_ipv4_only`）外，只在 values 顶层填写 `dns`、`tun`、`experimental` 等原生 Mihomo 配置块不会自动覆盖模板，必须放到 `config_overrides` 内。
 Web 的“编辑配置文件”模式、REST API 的 `values` 对象或 YAML 字符串也支持这个入口；表单模式暂未单独提供编辑控件。
 
 ## 精简 Fake-IP 例外

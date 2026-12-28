@@ -18,6 +18,13 @@ test('AI IPv4 DNS option is a documented opt-in boolean', () => {
   assert.equal(schema.properties.ai_ipv4_only.type, 'boolean');
   assert.equal(schema.properties.ai_ipv4_only.default, false);
   assert.match(schema.properties.ai_ipv4_only.description, /DNS/);
+  assert.match(schema.properties.ai_ipv4_only.description, /Google/);
+});
+
+test('top-level ipv6 option is a documented opt-in boolean', () => {
+  assert.equal(schema.properties.ipv6.type, 'boolean');
+  assert.equal(schema.properties.ipv6.default, false);
+  assert.match(schema.properties.ipv6.description, /route-exclude-address/);
 });
 
 test('DNS splitting is a documented default-on boolean', () => {

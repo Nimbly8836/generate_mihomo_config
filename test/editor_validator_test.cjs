@@ -40,6 +40,10 @@ test('top-level values.yaml typos, misplaced Mihomo keys, and duplicate keys are
   for (const mode of ['default', 'doh_ip', 'system']) {
     assert.deepEqual(validateValuesYaml(`dns_mode: ${mode}\n`, mihomoSchema), []);
   }
+  assert.deepEqual(validateValuesYaml('ipv6: true\n', mihomoSchema), []);
+  assert.deepEqual(validateValuesYaml('ipv6: false\n', mihomoSchema), []);
+  const badIpv6 = validateValuesYaml('ipv6: yes\n', mihomoSchema);
+  assert.ok(badIpv6.some(d => d.line === 1 && d.severity === 'error' && /true 或 false/.test(d.message)));
 });
 
 test('config_overrides catches Mihomo key typos and invalid enums across sections', async () => {

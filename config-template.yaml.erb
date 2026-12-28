@@ -11,7 +11,7 @@ mode: rule
 # 日志级别，可选 silent / error / warning / info / debug
 log-level: info
 # 是否启用 IPv6
-ipv6: false
+ipv6: <%= ipv6_enabled %>
 # 是否启用统一延迟计算，测速结果更稳定
 unified-delay: true
 # 是否并发建立 TCP 连接，通常建议开启
@@ -106,6 +106,13 @@ tun:
   # 顶层 ipv6 开启后生效；仍受系统 IPv6 检查与实际网络环境约束。
   inet6-address:
     - fdfe:dcba:9876::1/126
+<% if effective_ipv6_enabled? -%>
+  # 启用 IPv6 时排除链路本地与多播网段，避免邻居发现 / mDNS / 局域网链路流量绕进 TUN；不排除 fc00::/18（fake-ip-range6）。
+  route-exclude-address:
+<% TemplateContext::TUN_IPV6_ROUTE_EXCLUDE_ADDRESSES.each do |cidr| -%>
+    - <%= yaml_scalar(cidr) %>
+<% end -%>
+<% end -%>
 
 # ========================
 # DNS 设置
@@ -115,7 +122,7 @@ dns:
   # 是否启用内置 DNS
   enable: true
   # DNS 是否启用 IPv6
-  ipv6: false
+  ipv6: <%= ipv6_enabled %>
   # 增强模式，fake-ip 适合大多数场景
   enhanced-mode: fake-ip
   # fake-ip 地址池范围
@@ -162,7 +169,7 @@ dns:
     "rule-set:private":
       - "rcode://success"
 <% if ai_ipv4_only -%>
-    # AI 经 ai 策略组查询国外 DNS，同时过滤 AAAA/HTTPS 地址提示。
+    # AI 与 Google 经 ai 策略组查询国外 DNS，同时过滤 AAAA/HTTPS 地址提示。
     "rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain":
 <% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
       - <%= yaml_dns_entry(server) %>
@@ -171,9 +178,19 @@ dns:
 <% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
       - <%= yaml_dns_entry(server) %>
 <% end -%>
+    <%= yaml_scalar("rule-set:#{TemplateContext::AI_GOOGLE_RULESET_NAMES.join(',')}") %>:
+<% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
+      - <%= yaml_dns_entry(server) %>
+<% end -%>
     <%= yaml_scalar(TemplateContext::GEMINI_EXTRA_DNS_MATCHERS.join(',')) %>:
 <% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
       - <%= yaml_dns_entry(server) %>
+<% end -%>
+<% TemplateContext::AI_EXTRA_DOMAIN_DNS_POLICY_KEYS.each do |policy_key| -%>
+    <%= yaml_scalar(policy_key) %>:
+<% dns_foreign_nameservers('ai&disable-ipv6=true&disable-qtype-65=true').each do |server| -%>
+      - <%= yaml_dns_entry(server) %>
+<% end -%>
 <% end -%>
 <% end -%>
 <% if dns_split_cn_foreign -%>
@@ -191,10 +208,14 @@ dns:
     # Google FCM 推送走真实 IP，避免 Fake-IP 导致移动端推送断连。
     - "rule-set:googlefcm_domain"
 <% if ai_ipv4_only -%>
-    # AI 使用真实 IPv4 解析，防止 IPv6 fake-IP 绕过 nameserver-policy 的 AAAA 过滤。
+    # AI 与 Google 使用真实 IPv4 解析，防止 IPv6 fake-IP 绕过 nameserver-policy 的 AAAA 过滤。
     - "rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain"
     - <%= yaml_scalar("rule-set:#{TemplateContext::AI_EXTRA_RULESET_NAMES.join(',')}") %>
+    - <%= yaml_scalar("rule-set:#{TemplateContext::AI_GOOGLE_FAKEIP_RULESET_NAMES.join(',')}") %>
 <% TemplateContext::GEMINI_EXTRA_DNS_MATCHERS.each do |matcher| -%>
+    - <%= yaml_scalar(matcher) %>
+<% end -%>
+<% TemplateContext::AI_EXTRA_DOMAIN_DNS_MATCHERS.each do |matcher| -%>
     - <%= yaml_scalar(matcher) %>
 <% end -%>
 <% end -%>
@@ -952,6 +973,10 @@ rules:
   - RULE-SET,gitlab_domain,<%= route.call('dev', 'gitlab') %>
   - RULE-SET,docker_domain,<%= route.call('dev', 'docker') %>
   # Google 域名归类到 AI（置于 YouTube 等专用规则之后，避免抢占视频流量；detailed 模式走 google 子组，父级为 ai）。
+<% if google_ipv6_reject_rule -%>
+  # Google IPv6 规则层硬拦截：与 ai_ipv4_only 联动，置于 YouTube 之后以免影响视频分流。
+  - <%= google_ipv6_reject_rule %>
+<% end -%>
   - RULE-SET,googlefcm_domain,<%= route.call('ai', 'google') %>
   - RULE-SET,google_domain,<%= route.call('ai', 'google') %>
   - RULE-SET,google_cn_domain,<%= route.call('ai', 'google') %>

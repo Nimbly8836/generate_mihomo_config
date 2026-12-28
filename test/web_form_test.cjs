@@ -1393,16 +1393,19 @@ test("DNS mode selector lives in advanced settings, defaults to default, and sup
 test("IPv6 is an opt-in advanced setting and enables all relevant Mihomo layers", async () => {
   const { element, requests } = page(false, { enable_ipv6: "on" });
   await element("#form").onsubmit({ preventDefault() {} });
-  assert.deepEqual(requests[0].values.config_overrides, {
-    ipv6: true,
-    dns: { ipv6: true },
-    tun: { 'inet6-address': ['fdfe:dcba:9876::1/126'] },
-  });
+  assert.equal(requests[0].values.ipv6, true);
+  assert.equal(requests[0].values.config_overrides, undefined);
+  const config = renderConfig(requests[0].values);
+  assert.equal(config.ipv6, true);
+  assert.equal(config.dns.ipv6, true);
+  assert.deepEqual(config.tun['inet6-address'], ['fdfe:dcba:9876::1/126']);
+  assert.deepEqual(config.tun['route-exclude-address'], ['fe80::/10', 'ff00::/8']);
 });
 
 test("unchecked IPv6 leaves the template defaults untouched", async () => {
   const { element, requests } = page(false);
   await element("#form").onsubmit({ preventDefault() {} });
+  assert.equal(requests[0].values.ipv6, undefined);
   assert.equal(requests[0].values.config_overrides, undefined);
 });
 
@@ -1445,13 +1448,11 @@ test("checked IP4P is submitted as a final configuration override", async () => 
   assert.deepEqual(requests[0].values.local_proxies, []);
 });
 
-test("IP4P and IPv6 overrides are merged in the form", async () => {
+test("IP4P and IPv6 options combine cleanly in the form", async () => {
   const { element, requests } = page(true, { enable_ipv6: "on" });
   await element("#form").onsubmit({ preventDefault() {} });
+  assert.equal(requests[0].values.ipv6, true);
   assert.deepEqual(requests[0].values.config_overrides, {
-    ipv6: true,
-    dns: { ipv6: true },
-    tun: { 'inet6-address': ['fdfe:dcba:9876::1/126'] },
     experimental: { "dialer-ip4p-convert": true },
   });
 });

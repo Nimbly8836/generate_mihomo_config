@@ -363,9 +363,9 @@
         <label class="checkbox"><input name="dns_split_cn_foreign" type="checkbox" checked aria-describedby="dns-split-hint">国内外智能 DNS 分流</label>
         <p id="dns-split-hint" class="hint">默认开启：国内网站直连国内解析更快，海外网站经代理防污染。一般保持开启即可。</p>
         <label class="checkbox"><input name="enable_ipv6" type="checkbox" aria-describedby="enable-ipv6-hint">启用 IPv6</label>
-        <p id="enable-ipv6-hint" class="hint">默认关闭。仅当你本地网络和代理客户端都需要使用 IPv6 时开启。</p>
-        <label class="checkbox"><input name="ai_ipv4_only" type="checkbox" aria-describedby="ai-ipv4-hint">AI 网站强制仅走 IPv4</label>
-        <p id="ai-ipv4-hint" class="hint">默认关闭，可与“启用 IPv6”同时开启。开启后 AI 网站只解析 IPv4，并在规则层直接拦截漏网的 IPv6 连接以快速切回 IPv4，减少因节点不支持 IPv6 导致的报错或风控（不影响普通网站 IPv6，也无法控制代理服务器自身出站或浏览器绕过客户端的流量）。</p>
+        <p id="enable-ipv6-hint" class="hint">默认关闭。开启后同步启用核心与 DNS IPv6，并在 TUN 路由中排除链路本地（fe80::/10）与多播（ff00::/8）。</p>
+        <label class="checkbox"><input name="ai_ipv4_only" type="checkbox" aria-describedby="ai-ipv4-hint">AI / Google 网站强制仅走 IPv4</label>
+        <p id="ai-ipv4-hint" class="hint">默认关闭，可与“启用 IPv6”同时开启。开启后 AI 与 Google 域名只解析 IPv4，并在规则层直接拦截漏网的 IPv6 连接以快速切回 IPv4（不影响普通网站与 YouTube IPv6，也无法控制代理服务器自身出站或浏览器绕过客户端的流量）。</p>
         <label class="checkbox"><input name="ip4p" type="checkbox" aria-describedby="ip4p-hint">启用 IP4P（实验功能）</label>
         <p id="ip4p-hint" class="hint">默认关闭，需要支持 dialer-ip4p-convert 的新版 Mihomo 客户端核心，普通用户无需开启。</p>
       </section>
@@ -1244,12 +1244,8 @@
         values.failover = {primary, backup, url: requireHttpUrl(data.get('failover_url') || 'https://www.google.com/generate_204', '保底探测地址'),
           expected_status: integer(data.get('failover_status') || '204', '期望状态码', 100, 599), interval: integer(data.get('failover_interval') || '30', '保底检查间隔', 1, 3600)};
       }
+      if (data.get('enable_ipv6') === 'on') values.ipv6 = true;
       const overrides = {};
-      if (data.get('enable_ipv6') === 'on') {
-        overrides.ipv6 = true;
-        overrides.dns = {ipv6: true};
-        overrides.tun = {'inet6-address': ['fdfe:dcba:9876::1/126']};
-      }
       if (data.get('ip4p') === 'on') overrides.experimental = {'dialer-ip4p-convert': true};
       if (Object.keys(overrides).length) values.config_overrides = overrides;
       if (data.get('web_secret').trim()) values.web_secret = data.get('web_secret').trim();

@@ -20,7 +20,7 @@ const BUILTIN_RULE_PROVIDER_NAMES = new Set([
 ]);
 
 const VALUES_TOP_KEYS = new Set([
-  'port', 'web_port', 'tun_device', 'dns_mode', 'dns_split_cn_foreign', 'ai_ipv4_only',
+  'port', 'web_port', 'tun_device', 'dns_mode', 'dns_split_cn_foreign', 'ipv6', 'ai_ipv4_only',
   'group_mode', 'group-mode', 'web_secret', 'external_ui', 'external-ui',
   'external_ui_url', 'external-ui-url', 'proxy_providers', 'group_providers',
   'local_proxies', 'local_proxy_groups', 'failover', 'wireguard',
@@ -910,6 +910,18 @@ export function validateValuesYaml(text, mihomoSchema) {
       message: suggestion
         ? `dns_mode 的值 "${dmVal}" 无效，是否想写 "${suggestion}"？（可选：default / doh_ip / system）`
         : 'dns_mode 必须是 default、doh_ip 或 system'
+    });
+  }
+
+  const ipv6Entry = mapGet(root, 'ipv6');
+  const ipv6Val = scalarText(ipv6Entry);
+  if (ipv6Val && !['true', 'false'].includes(ipv6Val)) {
+    diagnostics.push({
+      line: ipv6Entry.value.line,
+      column: ipv6Entry.value.column,
+      endColumn: ipv6Entry.value.endColumn,
+      severity: 'error',
+      message: `ipv6 必须是布尔值 true 或 false，当前为 "${ipv6Val}"`
     });
   }
 

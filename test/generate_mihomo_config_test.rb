@@ -1484,6 +1484,8 @@ class GenerateMihomoConfigTest < Minitest::Test
   def test_ai_ipv4_dns_is_opt_in_and_does_not_disable_global_ipv6
     key = 'rule-set:openai_domain,claude_domain,gemini_domain,copilot_domain,ai_domain'
     extra_rs_key = 'rule-set:xai_domain,perplexity_domain,groq_domain,cursor_domain,windsurf_domain,poe_domain,huggingface_domain,meta_ai_domain'
+    google_rs_key = 'rule-set:googlefcm_domain,google_domain,google_cn_domain'
+    google_fakeip_key = 'rule-set:google_domain,google_cn_domain'
     extra_matchers = %w[
       waa-pa.clients6.google.com
       ogads-pa.clients6.google.com
@@ -1500,6 +1502,7 @@ class GenerateMihomoConfigTest < Minitest::Test
       +.opal.withgoogle.com
     ]
     extra_key = extra_matchers.join(',')
+    ai_domain_matchers_sample = %w[+.sora.com +.claude.gg +.models.github.ai +.openrouter.ai +.midjourney.com +.mistral.ai +.suno.com]
     [false, true].each do |split|
       %w[basic compat].each do |filter_mode|
         values = empty_provider_values([]).merge('web_secret' => 'test-only', 'dns_split_cn_foreign' => split,
@@ -1509,10 +1512,13 @@ class GenerateMihomoConfigTest < Minitest::Test
           baseline = config
           refute config.fetch('dns').fetch('nameserver-policy', {}).key?(key)
           refute config.fetch('dns').fetch('nameserver-policy', {}).key?(extra_rs_key)
+          refute config.fetch('dns').fetch('nameserver-policy', {}).key?(google_rs_key)
           refute config.fetch('dns').fetch('nameserver-policy', {}).key?(extra_key)
           refute_includes config.fetch('dns').fetch('fake-ip-filter'), key
           refute_includes config.fetch('dns').fetch('fake-ip-filter'), extra_rs_key
+          refute_includes config.fetch('dns').fetch('fake-ip-filter'), google_fakeip_key
           extra_matchers.each { |matcher| refute_includes config.fetch('dns').fetch('fake-ip-filter'), matcher }
+          ai_domain_matchers_sample.each { |matcher| refute_includes config.fetch('dns').fetch('fake-ip-filter'), matcher }
         end
         with_generated_config(values.merge('ai_ipv4_only' => false)) { |config, _path| assert_equal baseline, config }
         with_generated_config(values.merge('ai_ipv4_only' => true)) do |config, path|
@@ -1524,9 +1530,21 @@ class GenerateMihomoConfigTest < Minitest::Test
           assert_equal true, dns.fetch('direct-nameserver-follow-policy')
           assert_includes dns.fetch('fake-ip-filter'), key
           assert_includes dns.fetch('fake-ip-filter'), extra_rs_key
+          assert_includes dns.fetch('fake-ip-filter'), google_fakeip_key
           extra_matchers.each { |matcher| assert_includes dns.fetch('fake-ip-filter'), matcher }
-          assert_equal baseline.fetch('dns').fetch('fake-ip-filter'), dns.fetch('fake-ip-filter') - [key, extra_rs_key, *extra_matchers]
-          [key, extra_rs_key, extra_key].each do |policy_key|
+          ai_domain_matchers_sample.each { |matcher| assert_includes dns.fetch('fake-ip-filter'), matcher }
+          ai_domain_policy_keys = dns.fetch('nameserver-policy').keys.select do |k|
+            ai_domain_matchers_sample.any? { |matcher| k.split(',').include?(matcher) }
+          end
+          refute_empty ai_domain_policy_keys
+          ai_domain_policy_keys.each { |k| assert_operator k.bytesize, :<, 1024 }
+          ai_domain_matchers = dns.fetch('nameserver-policy').keys
+                                  .reject { |k| ['rule-set:private', 'rule-set:cn', key, extra_rs_key, google_rs_key, extra_key].include?(k) }
+                                  .flat_map { |k| k.split(',') }
+          ai_domain_matchers_sample.each { |matcher| assert_includes ai_domain_matchers, matcher }
+          assert_equal baseline.fetch('dns').fetch('fake-ip-filter'),
+                       dns.fetch('fake-ip-filter') - [key, extra_rs_key, google_fakeip_key, *extra_matchers, *ai_domain_matchers]
+          [key, extra_rs_key, google_rs_key, extra_key, *ai_domain_policy_keys].each do |policy_key|
             dns.fetch('nameserver-policy').fetch(policy_key).each do |url|
               assert_includes url, '#ai&disable-ipv6=true&disable-qtype-65=true'
             end
@@ -1541,18 +1559,82 @@ class GenerateMihomoConfigTest < Minitest::Test
           rules = config.fetch('rules')
           ruleset_reject = 'AND,((IP-CIDR6,::/0,no-resolve),(OR,((RULE-SET,openai_domain),(RULE-SET,claude_domain),(RULE-SET,gemini_domain),(RULE-SET,copilot_domain),(RULE-SET,ai_domain)))),REJECT'
           extra_reject = rules.find { |rule| rule.start_with?('AND,((IP-CIDR6,::/0,no-resolve),(OR,((DOMAIN,waa-pa.clients6.google.com)') && rule.end_with?('))),REJECT') }
+          google_reject = 'AND,((IP-CIDR6,::/0,no-resolve),(OR,((RULE-SET,googlefcm_domain),(RULE-SET,google_domain),(RULE-SET,google_cn_domain)))),REJECT'
           assert_includes rules, ruleset_reject
           refute_nil extra_reject
+          assert_includes rules, google_reject
           assert_includes extra_reject, '(DOMAIN-SUFFIX,chatgpt.com)'
           assert_includes extra_reject, '(DOMAIN-SUFFIX,claude.ai)'
+          assert_includes extra_reject, '(DOMAIN-SUFFIX,openrouter.ai)'
           assert_includes extra_reject, '(DOMAIN-KEYWORD,aiplatform.googleapis.com)'
           openai_idx = rules.index('RULE-SET,openai_domain,ai')
+          youtube_idx = rules.index('RULE-SET,youtube_domain,media')
+          google_fcm_idx = rules.index('RULE-SET,googlefcm_domain,ai')
           assert_operator rules.index(ruleset_reject), :<, openai_idx
           assert_operator rules.index(extra_reject), :<, openai_idx
-          assert_equal baseline.fetch('rules'), rules - [ruleset_reject, extra_reject]
+          assert_operator youtube_idx, :<, rules.index(google_reject)
+          assert_operator rules.index(google_reject), :<, google_fcm_idx
+          assert_equal baseline.fetch('rules'), rules - [ruleset_reject, extra_reject, google_reject]
           assert_equal baseline.fetch('proxy-groups'), config.fetch('proxy-groups')
           assert_mihomo_valid(path) if mihomo_available?
         end
+      end
+    end
+  end
+
+  def test_top_level_ipv6_option_enables_all_layers_and_tun_route_excludes
+    with_generated_config(empty_provider_values([])) do |config, _path|
+      assert_equal false, config.fetch('ipv6')
+      assert_equal false, config.fetch('dns').fetch('ipv6')
+      refute config.fetch('tun').key?('route-exclude-address')
+    end
+
+    with_generated_config(empty_provider_values([]).merge('ipv6' => true)) do |config, path|
+      assert_equal true, config.fetch('ipv6')
+      assert_equal true, config.fetch('dns').fetch('ipv6')
+      assert_equal ['fdfe:dcba:9876::1/126'], config.fetch('tun').fetch('inet6-address')
+      assert_equal %w[fe80::/10 ff00::/8], config.fetch('tun').fetch('route-exclude-address')
+      refute_includes config.fetch('tun').fetch('route-exclude-address'), 'fc00::/7'
+      refute_includes config.fetch('tun').fetch('route-exclude-address'), 'fc00::/18'
+      assert_mihomo_valid(path) if mihomo_available?
+    end
+
+    # config_overrides still wins over top-level ipv6.
+    with_generated_config(empty_provider_values([]).merge(
+      'ipv6' => true,
+      'config_overrides' => { 'dns' => { 'ipv6' => false } }
+    )) do |config, _path|
+      assert_equal true, config.fetch('ipv6')
+      assert_equal false, config.fetch('dns').fetch('ipv6')
+      assert_equal %w[fe80::/10 ff00::/8], config.fetch('tun').fetch('route-exclude-address')
+    end
+
+    # Legacy config_overrides.ipv6: true also gets TUN link-local/multicast exclusions,
+    # while explicit config_overrides.ipv6: false turns them off.
+    with_generated_config(empty_provider_values([]).merge(
+      'config_overrides' => { 'ipv6' => true }
+    )) do |config, _path|
+      assert_equal %w[fe80::/10 ff00::/8], config.fetch('tun').fetch('route-exclude-address')
+    end
+    with_generated_config(empty_provider_values([]).merge(
+      'ipv6' => true,
+      'config_overrides' => { 'ipv6' => false }
+    )) do |config, _path|
+      assert_equal false, config.fetch('ipv6')
+      refute config.fetch('tun').key?('route-exclude-address')
+    end
+  end
+
+  def test_ipv6_flag_rejects_non_booleans_without_overwriting_output
+    ['false', 'true', 1, [], {}, nil].each do |value|
+      Dir.mktmpdir('invalid-ipv6') do |dir|
+        input, output = File.join(dir, 'values.yaml'), File.join(dir, 'config.yaml')
+        File.write(input, YAML.dump('ipv6' => value))
+        File.write(output, 'keep-existing')
+        _stdout, stderr, status = Open3.capture3(RbConfig.ruby, GENERATOR, '-v', input, '-t', TEMPLATE, '-o', output)
+        refute status.success?
+        assert_includes stderr, 'ipv6 must be true or false'
+        assert_equal 'keep-existing', File.read(output)
       end
     end
   end
