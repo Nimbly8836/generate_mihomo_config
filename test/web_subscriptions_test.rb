@@ -408,6 +408,54 @@ class WebSubscriptionsTest < Minitest::Test
     assert_equal %(attachment; filename="a-b-c.yaml"; filename*=UTF-8''a-b-c.yaml), disposition
   end
 
+  def test_sync_all_templates_rerenders_sources_preserves_urls_and_secrets_and_isolates_failures
+    browser, = identity
+    other_browser, = identity
+
+    # 1) Requires authenticated session & CSRF header.
+    assert_equal '401', request('POST', '/api/subscriptions/sync-template', {}).code
+    assert_equal '403', request('POST', '/api/subscriptions/sync-template', {}, cookie: browser, headers: { 'Origin' => 'https://evil.example' }).code
+
+    # 2) Create:
+    # - sub_with_secret: source omits web_secret, old snapshot has custom secret & stale config
+    # - sub_explicit_secret: source specifies web_secret
+    # - sub_legacy: no saved source
+    # - sub_broken: invalid source (must not overwrite its working snapshot or block others)
+    # - other_owner_sub: belongs to another owner (must not be touched)
+    stale_config = "mixed-port: 1111\nsecret: keep-this-secret\nproxy-groups: []\nrules: []\n"
+    sub1 = json(request('POST', '/api/subscriptions', { name: '家宽', config: stale_config, source: "port: 7895\n" }, cookie: browser))
+    sub2 = json(request('POST', '/api/subscriptions', { name: '公司', config: CONFIG, source: "port: 7896\nweb_secret: explicit-secret\n" }, cookie: browser))
+    sub_legacy = json(request('POST', '/api/subscriptions', { name: '旧快照', config: CONFIG }, cookie: browser))
+    sub_broken = json(request('POST', '/api/subscriptions', { name: '损坏源', config: CONFIG, source: "group_mode: invalid_mode\n" }, cookie: browser))
+    other_sub = json(request('POST', '/api/subscriptions', { name: '他人配置', config: stale_config, source: "port: 7899\n" }, cookie: other_browser))
+
+    response = request('POST', '/api/subscriptions/sync-template', {}, cookie: browser)
+    assert_equal '200', response.code, response.body
+    result = json(response)
+    assert_equal %w[家宽 公司], result.fetch('updated').map { |item| item['name'] }
+    assert_equal %w[旧快照], result.fetch('skipped').map { |item| item['name'] }
+    assert_equal %w[损坏源], result.fetch('failed').map { |item| item['name'] }
+    assert_equal 4, result.fetch('subscriptions').size
+
+    # URLs and original source text stay intact; rendered configs now match latest template!
+    refreshed1 = Psych.safe_load(read_url(sub1['url']).body, aliases: true)
+    assert_equal 7895, refreshed1['mixed-port']
+    assert_equal 'keep-this-secret', refreshed1['secret']
+    assert_includes refreshed1['proxy-groups'].map { |g| g['name'] }, 'ai'
+    assert_equal "port: 7895\n", json(request('GET', "/api/subscriptions/#{sub1['id']}/source", cookie: browser))['source']
+
+    refreshed2 = Psych.safe_load(read_url(sub2['url']).body, aliases: true)
+    assert_equal 7896, refreshed2['mixed-port']
+    assert_equal 'explicit-secret', refreshed2['secret']
+
+    # Legacy and broken subscriptions keep their previous working snapshots untouched.
+    assert_equal CONFIG, read_url(sub_legacy['url']).body
+    assert_equal CONFIG, read_url(sub_broken['url']).body
+
+    # Other owner's subscription is completely untouched.
+    assert_equal stale_config, read_url(other_sub['url']).body
+  end
+
   def test_legacy_transient_cache_is_bounded_and_apis_still_work
     ids = 33.times.map do
       response = request('POST', '/api/v1/configs', { values: { proxy_providers: [], local_proxies: [] } })

@@ -99,6 +99,19 @@ def generate_config(values)
   end
 end
 
+def generate_config_preserving_secret(source_yaml, existing_secret)
+  render_input = source_yaml
+  if existing_secret && !existing_secret.strip.empty?
+    parsed = Psych.safe_load(source_yaml, permitted_classes: [], aliases: true)
+    if parsed.is_a?(Hash) && parsed['web_secret'].to_s.strip.empty?
+      render_input = parsed.merge('web_secret' => existing_secret)
+    end
+  end
+  generate_config(render_input).fetch('config')
+rescue Psych::Exception
+  generate_config(source_yaml).fetch('config')
+end
+
 generated_configs = {}
 security = WebSecurity.new(ENV.fetch('PUBLIC_BASE_URL', "http://127.0.0.1:#{PORT}"))
 begin
@@ -158,6 +171,10 @@ loop do
                  input = payload.call
                  row = subscriptions.change(session, :create, nil, input['config'], name: input['name'], source: input['source'])
                  json_response.call(201, public_summary.call(row))
+               elsif method == 'POST' && path == '/api/subscriptions/sync-template'
+                 payload.call
+                 result = subscriptions.sync_all(session) { |source_yaml, existing_secret| generate_config_preserving_secret(source_yaml, existing_secret) }
+                 json_response.call(200, result.merge('subscriptions' => result.fetch('subscriptions').map { |row| public_summary.call(row) }))
                elsif method == 'GET' && (match = %r{\A/api/subscriptions/([a-f0-9]{64})/source\z}.match(path))
                  json_response.call(200, subscriptions.source(session, match[1]))
                elsif (match = %r{\A/api/subscriptions/([a-f0-9]{64})(/reset)?\z}.match(path))

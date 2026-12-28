@@ -34,6 +34,7 @@
     }
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     html, body { background: var(--background); color: var(--foreground); }
     body { margin: 0; }
     /* 30-degree diagonal blinds View Transition: disable default cross-fade and control stack order for open/close. */
@@ -106,18 +107,20 @@
     #add-wg, #add-rule-provider { width: 100%; border-style: dashed; min-height: 44px; }
     #add-provider { margin-top: 10px; min-height: 36px; padding: 6px 14px; border-style: dashed; font-size: 13px; color: var(--muted-foreground); background: transparent; }
     #add-provider:hover:not(:disabled) { color: var(--foreground); background: var(--muted); }
-    .provider-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; padding: 12px 0; border-top: 1px solid var(--border); }
-    .provider-entry:first-child { border-top: 0; padding-top: 0; }
-    .provider-entry > input[name="provider_url"] { grid-column: 1; grid-row: 1; }
-    .provider-entry > [data-remove] { grid-column: 2; grid-row: 1; min-height: 40px; padding: 6px 12px; border-color: transparent; color: var(--muted-foreground); font-size: 12px; }
-    .provider-entry > [data-remove]:hover:not(:disabled) { color: var(--destructive); background: var(--destructive-background); border-color: var(--destructive); }
-    .provider-entry > details { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; }
-    .provider-entry > details > summary { padding: 4px 0 2px; font-size: 12px; color: var(--muted-foreground); }
+    .provider-entry { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 40px 40px; align-items: center; column-gap: 8px; padding: 6px 0; }
+    .provider-entry + .provider-entry { border-top: 1px solid var(--border); }
+    .provider-entry > input[name="provider_url"] { grid-column: 1; grid-row: 1; height: 40px; padding-block: 6px; }
+    .provider-entry > [data-remove] { grid-column: 3; grid-row: 1; width: 40px; height: 40px; min-height: 40px; border-color: var(--border); background: var(--input); }
+    .provider-entry > details { grid-column: 1 / -1; grid-row: 2; margin: 0; padding: 0; border: 0; }
+    .provider-entry > details > summary { position: absolute; top: 6px; right: 48px; width: 40px; height: 40px; min-height: 40px; padding: 0; border-color: var(--border); background: var(--input); list-style: none; }
+    .provider-entry > [data-remove] svg, .provider-entry > details > summary svg { width: 18px; height: 18px; }
+    .provider-entry > details > summary::-webkit-details-marker { display: none; }
     .provider-entry > details[open] { padding-bottom: 4px; }
+    .provider-entry > details[open] > summary { background: var(--accent); border-color: var(--ring); color: var(--foreground); }
     .provider-entry > details > .grid { margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); }
+    .entry-card [data-remove] { width: 40px; height: 40px; min-height: 40px; flex: 0 0 40px; border-color: var(--border); background: var(--card); }
+    .entry-card [data-remove] svg { width: 18px; height: 18px; }
     #add-wg::before, #add-rule-provider::before { content: '+'; font-size: 18px; font-weight: 400; }
-    [data-remove] { color: var(--destructive); background: transparent; }
-    [data-remove]:hover:not(:disabled) { background: var(--destructive-background); border-color: var(--destructive); }
     .callout { padding: 12px 14px; border: 1px solid var(--border); border-radius: 7px; background: var(--muted); }
     #group-help { margin-top: 14px; line-height: 1.9; }
     details { margin: 16px 0; padding: 0 14px; border: 1px solid var(--border); border-radius: 7px; }
@@ -143,13 +146,27 @@
     .save-feedback button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
     #status { flex-basis: 100%; margin: 0; padding: 12px 14px; border: 1px solid var(--destructive); border-radius: 7px; background: var(--destructive-background); color: var(--destructive); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.7 ui-monospace, monospace; }
     .page-footer { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11px; }
-    #result-dialog, #reference-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); overflow: auto; }
-    #result-dialog::backdrop, #reference-dialog::backdrop { background: var(--overlay); }
+    #result-dialog, #recovery-settings { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); overflow: auto; }
+    #recovery-settings { width: min(560px, calc(100vw - 32px)); }
+    #result-dialog::backdrop, #recovery-settings::backdrop { background: var(--overlay); }
+    #reference-dialog { position: fixed; top: 148px; left: 20px; right: auto; bottom: auto; margin: 0; z-index: 1100; width: min(440px, calc(100vw - 32px)); height: min(74dvh, 640px); min-width: 280px; min-height: 240px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); box-shadow: 0 20px 50px rgba(0, 0, 0, .36); overflow: hidden; resize: both; }
+    #reference-dialog[open] { display: flex; flex-direction: column; }
+    .reference-drag-handle { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); background: var(--muted); cursor: grab; user-select: none; touch-action: none; flex-shrink: 0; }
+    .reference-drag-handle.is-dragging { cursor: grabbing; }
+    .reference-title-wrap { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+    .reference-title-wrap svg { width: 14px; height: 14px; color: var(--muted-foreground); flex-shrink: 0; }
+    .reference-title-wrap h2 { margin: 0; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+    .reference-head-actions { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .reference-body { flex: 1; min-height: 0; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+    .reference-body #reference-values { flex: 1; min-height: 140px; height: auto; resize: none; font-size: 12.5px; line-height: 1.6; -webkit-user-select: text; user-select: text; }
+    .reference-body #reference-message { margin: 0; font-size: 12px; flex-shrink: 0; }
     .dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
     .sub-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
     .sub-workspace.has-sidebar { grid-template-columns: 236px minmax(0, 1fr); }
     #sub-sidebar { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); min-width: 0; }
-    .sub-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+    .sub-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 2px; }
+    .sub-sidebar-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+    .sub-sidebar-actions { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
     .sub-sidebar-head h2 { font-size: 13px; color: var(--muted-foreground); font-weight: 600; }
     #subscription-search-bar { display: flex; flex-direction: column; gap: 4px; }
     #subscription-search-bar input { min-height: 34px; padding: 5px 10px; font-size: 13px; }
@@ -174,29 +191,34 @@
     .sub-rename-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
     .sub-rename-row input { flex: 1 1 180px; max-width: 300px; min-height: 32px; padding: 4px 10px; font-size: 13px; }
     .sub-rename-row button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
-    .sub-header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .sub-header-actions > button { min-height: 34px; padding: 5px 12px; font-size: 13px; }
-    .sub-header-actions > button svg { width: 14px; height: 14px; }
+    .sub-header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .sub-header-actions > button:not(.icon-btn) { min-height: 34px; padding: 5px 12px; font-size: 13px; }
     .btn-danger { color: var(--destructive); background: transparent; }
     .btn-danger:hover:not(:disabled) { background: var(--destructive-background); border-color: var(--destructive); }
     .sub-empty { padding: 28px 20px; border: 1px dashed var(--border); border-radius: 10px; background: var(--background); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
     .sub-empty p { margin: 0; max-width: 440px; }
-    #sub-sidebar #recovery-settings { margin: 4px 0 0; padding: 0 10px; background: var(--background); }
-    #sub-sidebar #recovery-settings > summary { padding: 9px 0; font-size: 12px; }
-    #sub-empty-recovery { width: 100%; max-width: 620px; text-align: left; margin-top: 4px; }
-    .recovery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
-    #sub-sidebar .recovery-grid { grid-template-columns: minmax(0, 1fr); }
-    .recovery-box { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); display: flex; flex-direction: column; gap: 8px; }
-    .recovery-box h3 { margin: 0; font-size: 13px; font-weight: 600; }
-    .recovery-box label { margin: 0; font-size: 12px; }
-    .recovery-box .hint { margin: 0; font-size: 11.5px; line-height: 1.55; }
-    .recovery-box .action-buttons button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
-    .recovery-footnote { margin: 10px 0 0; font-size: 11px; }
+    .recovery-sections { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+    .recovery-card { padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); display: flex; flex-direction: column; gap: 10px; }
+    .recovery-card-head { display: flex; flex-direction: column; gap: 3px; }
+    .recovery-card-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .recovery-card-head .hint { margin: 0; font-size: 12.5px; line-height: 1.55; }
+    .recovery-code-field { width: 100%; font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .015em; background: var(--card); }
+    .recovery-inline-row { display: flex; align-items: center; gap: 6px; }
+    .recovery-inline-row input { flex: 1; min-width: 0; }
+    .recovery-inline-row button { flex-shrink: 0; }
+    .recovery-inline-row .icon-btn { width: 38px; height: 38px; min-height: 38px; border-color: var(--border); background: var(--card); }
+    .published-inline-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+    .published-inline-row input { flex: 1; min-width: 0; }
+    .published-inline-row .icon-btn { width: 38px; height: 38px; min-height: 38px; border-color: var(--border); background: var(--background); flex-shrink: 0; }
+    #recovery-message { margin: 12px 0 0; padding: 9px 12px; border-radius: 7px; background: var(--muted); color: var(--foreground); font-size: 12.5px; }
+    #recovery-message.is-error { background: var(--destructive-background); color: var(--destructive); border: 1px solid var(--destructive); }
+    #recovery-message.is-success { background: var(--success-background); color: var(--success); border: 1px solid var(--success); }
+    .recovery-footnote { margin: 14px 0 0; font-size: 11.5px; line-height: 1.6; }
     #subscription-message { margin: 0; padding: 8px 12px; border-radius: 6px; background: var(--muted); color: var(--foreground); font-size: 12px; }
     #subscription-message.is-error { background: var(--destructive-background); color: var(--destructive); border: 1px solid var(--destructive); }
     #subscription-message.is-success { background: var(--success-background); color: var(--success); border: 1px solid var(--success); }
     #sub-legacy-notice { margin: 0; padding: 8px 12px; border-radius: 6px; background: var(--warning-background); border: 1px solid var(--warning); color: var(--warning); font-size: 12px; }
-    #result-config, #reference-values { height: min(45dvh, 360px); min-height: 160px; resize: none; }
+    #result-config { height: min(45dvh, 360px); min-height: 160px; resize: none; }
     .editor-header { justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
     #monaco-editor:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
     /* Rounded, slim scrollbar thumbs that sit inside the track. */
@@ -208,6 +230,9 @@
     .editor-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 8px; }
     .icon-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--muted-foreground); cursor: pointer; }
     .icon-btn:hover:not(:disabled) { background: var(--muted); border-color: var(--border); color: var(--foreground); }
+    .icon-btn.btn-danger:hover:not(:disabled) { background: var(--destructive-background); border-color: var(--destructive); color: var(--destructive); }
+    .icon-btn.btn-primary { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+    .icon-btn.btn-primary:hover:not(:disabled) { opacity: .9; }
     .icon-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--ring); color: var(--foreground); }
     .icon-btn svg { width: 16px; height: 16px; pointer-events: none; }
     .icon-btn-sm { width: 26px; height: 26px; min-height: 26px; }
@@ -216,6 +241,9 @@
     @media (hover: hover) {
       [data-tooltip]::after { content: attr(data-tooltip); position: absolute; left: 50%; bottom: calc(100% + 7px); transform: translateX(-50%) translateY(2px); padding: 4px 8px; border-radius: 5px; background: var(--foreground); color: var(--background); font-size: 11px; font-weight: 500; line-height: 1.3; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s ease, transform .12s ease; z-index: 40; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
       [data-tooltip]:hover::after, [data-tooltip]:focus-visible::after { opacity: 1; transform: translateX(-50%) translateY(0); }
+      .dialog-header [data-tooltip]::after, .reference-drag-handle [data-tooltip]::after { bottom: auto; top: calc(100% + 7px); left: auto; right: 0; transform: translateY(-2px); }
+      .dialog-header [data-tooltip]:hover::after, .dialog-header [data-tooltip]:focus-visible::after,
+      .reference-drag-handle [data-tooltip]:hover::after, .reference-drag-handle [data-tooltip]:focus-visible::after { transform: translateY(0); }
     }
     .popover-menu { position: relative; margin: 0; padding: 0; border: 0; }
     .popover-menu > summary { list-style: none; padding: 0; }
@@ -269,9 +297,11 @@
       .form-actions { bottom: 8px; padding: 14px; }
       .form-actions > .hint { display: none; }
       .action-buttons { width: 100%; }
-      .action-buttons button { flex: 1; }
-      .recovery-grid { grid-template-columns: minmax(0, 1fr); }
+      .action-buttons button:not(.icon-btn) { flex: 1; }
+      .recovery-inline-row { flex-direction: column; align-items: stretch; }
       .icon-btn { width: 36px; height: 36px; min-height: 36px; }
+      #reference-dialog { top: 8px; left: 8px; right: 8px; width: calc(100vw - 16px); height: min(48dvh, 380px); resize: none; }
+      .reference-body #reference-values { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
       #file-editor.plain-editor-mode #file-values { font-size: 16px; height: min(58dvh, 520px); }
     }
     @media (max-width: 480px) {
@@ -283,7 +313,7 @@
       .workspace-bar { flex-wrap: wrap; align-items: center; gap: 6px; }
       .mode-switch { display: flex; flex: 1; margin-left: 0; }
       .mode-switch button { flex: 1; padding: 9px 8px 11px; font-size: 13px; white-space: nowrap; }
-      #result-dialog, #reference-dialog { padding: 18px; }
+      #result-dialog, #recovery-settings { padding: 18px; }
       #monaco-editor { height: 520px; }
       .dialog-actions button { flex: 1; }
       .sub-header-actions { width: 100%; }
@@ -314,91 +344,75 @@
       <div class="sections">
       <section id="subscriptions">
         <header class="section-header"><h2>订阅链接</h2></header>
-        <p id="providers-hint" class="hint">粘贴机场提供的 Clash / Mihomo 订阅链接即可，支持添加多条；填好后点右下角「生成配置」就能使用。</p>
+        <p id="providers-hint" class="hint">粘贴 Clash / Mihomo 订阅链接，支持多条。</p>
         <div id="provider-entries"></div>
-        <button type="button" id="add-provider">+ 添加一条订阅</button>
+        <button type="button" id="add-provider">+ 添加订阅</button>
       </section>
       <details id="advanced-settings">
-        <summary>更多设置（可选）<span class="advanced-description">端口与控制面板、分流模式、IPv6 与 AI 防泄露、节点分组、备用线路、内网连接和自定义规则</span></summary>
+        <summary>更多设置（可选）<span class="advanced-description">端口、分流、IPv6、节点分组、备用线路、WG 与规则</span></summary>
         <div class="sections">
       <section id="general">
         <header class="section-header"><h2>客户端端口与控制面板</h2></header>
-        <p class="hint">以下设置用于生成后的 Mihomo 客户端，不影响当前网页，一般保持默认即可。</p>
+        <p class="hint">用于 Mihomo 客户端，不影响当前网页。</p>
         <div class="grid">
-          <label>代理端口<input name="port" type="number" value="7890" min="1" max="65535" required aria-describedby="proxy-port-hint"><span id="proxy-port-hint" class="hint">客户端本地 HTTP / SOCKS5 代理端口，默认 7890。</span></label>
-          <label>控制面板端口<input name="web_port" type="number" value="9090" min="1" max="65535" required aria-describedby="panel-port-hint"><span id="panel-port-hint" class="hint">供客户端管理面板连接的端口，默认 9090。</span></label>
+          <label>代理端口<input name="port" type="number" value="7890" min="1" max="65535" required aria-describedby="proxy-port-hint"><span id="proxy-port-hint" class="hint">HTTP / SOCKS5 混合端口</span></label>
+          <label>控制面板端口<input name="web_port" type="number" value="9090" min="1" max="65535" required aria-describedby="panel-port-hint"><span id="panel-port-hint" class="hint">客户端面板 API 端口</span></label>
           <label>分流分组方式<select name="group_mode" aria-label="分流分组方式" aria-describedby="group-mode-hint"><option value="simple">简洁模式（推荐）</option><option value="detailed">精细模式（按具体网站细分）</option></select><span id="group-mode-hint" class="hint">简洁模式按大类分流；精细模式会额外拆出常见服务分组。</span></label>
-          <label>控制面板密码<input name="web_secret" placeholder="留空自动生成" aria-describedby="panel-secret-hint"><span id="panel-secret-hint" class="hint">仅用于登录客户端管理面板，不是本网站的登录密码。</span></label>
+          <label>控制面板密码<input name="web_secret" placeholder="留空自动生成" aria-describedby="panel-secret-hint"><span id="panel-secret-hint" class="hint">客户端面板鉴权密码，不是本网站的登录密码。</span></label>
         </div>
-        <label>面板隐藏分组（可选）<input name="hidden_groups" placeholder="例如：download, adult, bahamut, kr, eu" aria-describedby="hidden-groups-hint"><span id="hidden-groups-hint" class="hint">用逗号或空格分隔组名；对应分组会添加 hidden: true 不在面板展示，规则分流不受影响。</span></label>
+        <label>面板隐藏分组（可选）<input name="hidden_groups" placeholder="例如：download, adult, bahamut, kr, eu" aria-describedby="hidden-groups-hint"><span id="hidden-groups-hint" class="hint">逗号或空格分隔；仅隐藏面板卡片，不影响分流。</span></label>
       </section>
       <section id="subscription-extras">
-        <header class="section-header"><div><h2>订阅分组与备用线路</h2><p class="hint">按需把指定订阅放进单独分组，或在主机场不可用时自动切到备用线路。</p></div></header>
+        <header class="section-header"><h2>订阅分组与备用线路</h2></header>
         <details id="subscription-group-settings">
           <summary>把订阅节点加入指定分组</summary>
-          <p class="hint">选择目标分组并勾选上方已填的订阅，所选节点会自动汇总到该分组。可使用 my_proxy 或自定义新分组名。</p>
           <div id="subscription-group-entries"></div>
           <button type="button" id="add-subscription-group">+ 添加分组</button>
           <datalist id="subscription-group-targets"></datalist>
         </details>
         <details id="failover-settings">
           <summary>主机场故障时自动切到备用线路</summary>
-          <label class="checkbox"><input name="failover_enabled" type="checkbox">启用自动切换备用线路（failover）</label>
-          <p class="hint">优先使用主机场，测速失败后自动切到备用自建线路，恢复后再自动切回。生成后需在客户端里把 proxy 选为 failover。</p>
+          <label class="checkbox"><input name="failover_enabled" type="checkbox">启用自动故障转移（failover）</label>
           <fieldset id="failover-options" disabled>
             <div id="failover-sources" class="grid"><div><h3>优先使用的订阅（主机场）</h3><div id="failover-primary-sources"></div></div><div><h3>保底备用订阅（自建线路）</h3><div id="failover-backup-sources"></div></div></div>
-            <p class="hint">请先在最上方填写订阅链接，再分别勾选，两侧不能选同一条订阅。</p>
             <details id="failover-probe-settings"><summary>健康检查参数（可选）</summary><div class="grid">
               <label>测速地址<input name="failover_url" type="url" value="https://www.google.com/generate_204"></label>
               <label>正常返回状态码<input name="failover_status" type="number" min="100" max="599" value="204"></label>
               <label>检查间隔（秒）<input name="failover_interval" type="number" min="1" max="3600" value="30"></label>
             </div></details>
-            <p class="hint">默认每 30 秒自动检测一次、超时 5 秒。测速切换需要一点时间，旧连接偶尔需手动刷新一下。</p>
           </fieldset>
         </details>
       </section>
       <section id="experimental">
         <header class="section-header"><h2>网络与防泄露</h2></header>
-        <label>DNS 上游模式<select name="dns_mode" aria-label="DNS 上游模式" aria-describedby="dns-mode-hint"><option value="default">标准模式（默认：53 端口引导 + 国内/国外 DoH）</option><option value="doh_ip">绕过 53 端口封锁（纯 IP DoH，全程走 443 端口）</option><option value="system">绕过全部公网 DNS 封锁（本地系统 DNS + 代理纯 IP DoH）</option></select></label>
-        <p id="dns-mode-hint" class="hint">普通网络保持默认即可。若网络阻断 223.5.5.5:53 等明文 DNS 端口但 443 正常，选「绕过 53 端口封锁」；若连 223.5.5.5 的 443 / 公共 DoH 也全部阻断、只放行内网或 DHCP DNS，选「绕过全部公网 DNS 封锁」（部分 Linux systemd-resolved + TUN 环境若出现系统 DNS 回环，请在 YAML 的 config_overrides 中指定实际内网 DNS IP）。</p>
+        <label>DNS 上游模式<select name="dns_mode" aria-label="DNS 上游模式" aria-describedby="dns-mode-hint"><option value="default">标准模式（默认：53 端口引导 + DoH）</option><option value="doh_ip">绕过 53 端口封锁（纯 IP DoH，走 443）</option><option value="system">绕过公网 DNS 全阻断（本地系统 DNS + 代理 DoH）</option></select></label>
+        <p id="dns-mode-hint" class="hint">53 端口受阻选纯 IP DoH；公网 DNS 全被拦截选系统 DNS。</p>
         <label class="checkbox"><input name="dns_split_cn_foreign" type="checkbox" checked aria-describedby="dns-split-hint">国内外智能 DNS 分流</label>
-        <p id="dns-split-hint" class="hint">默认开启：国内网站直连国内解析更快，海外网站经代理防污染。一般保持开启即可。</p>
+        <p id="dns-split-hint" class="hint">国内直连解析，海外经代理防污染。</p>
         <label class="checkbox"><input name="enable_ipv6" type="checkbox" aria-describedby="enable-ipv6-hint">启用 IPv6</label>
-        <p id="enable-ipv6-hint" class="hint">默认关闭。开启后同步启用核心与 DNS IPv6，并在 TUN 路由中排除链路本地（fe80::/10）与多播（ff00::/8）。</p>
+        <p id="enable-ipv6-hint" class="hint">同步启用核心与 DNS IPv6，并排除链路本地与多播网段。</p>
         <label class="checkbox"><input name="ai_ipv4_only" type="checkbox" aria-describedby="ai-ipv4-hint">AI / Google 网站强制仅走 IPv4</label>
-        <p id="ai-ipv4-hint" class="hint">默认关闭，可与“启用 IPv6”同时开启。开启后 AI 与 Google 域名只解析 IPv4，并在规则层直接拦截漏网的 IPv6 连接以快速切回 IPv4（不影响普通网站与 YouTube IPv6，也无法控制代理服务器自身出站或浏览器绕过客户端的流量）。</p>
+        <p id="ai-ipv4-hint" class="hint">AI 与 Google 仅解析 IPv4 并拦截漏网 IPv6（不影响普通网站与 YouTube）。</p>
         <label class="checkbox"><input name="ip4p" type="checkbox" aria-describedby="ip4p-hint">启用 IP4P（实验功能）</label>
-        <p id="ip4p-hint" class="hint">默认关闭，需要支持 dialer-ip4p-convert 的新版 Mihomo 客户端核心，普通用户无需开启。</p>
+        <p id="ip4p-hint" class="hint">需要支持 dialer-ip4p-convert 的新版 Mihomo 核心。</p>
       </section>
       <section id="wireguard">
-        <header class="section-header"><div><h2>WireGuard 内网连接</h2><p class="hint">用于连回公司或家庭内网，默认只代理内网地址，不影响正常上网。</p></div></header>
-        <details><summary>使用说明与密钥提示</summary><p class="hint">每条配置会自动生成对应的 wg_名称 分组和内网分流规则。密钥不会保存到浏览器缓存，但会写入生成的配置文件，请妥善保管。</p></details>
+        <header class="section-header"><h2>WireGuard 内网连接</h2></header>
         <div id="wg-entries"></div>
-        <button type="button" id="add-wg">添加内网节点</button>
+        <button type="button" id="add-wg">+ 添加内网节点</button>
       </section>
-      <section id="custom-rules"><header class="section-header"><div><h2>自定义分流规则</h2><p class="hint">手动指定某些网站固定走代理、直连或某个分组。</p></div></header>
-        <p class="hint">每行填一条，格式为“规则类型,网址或网段”，例如 <code>DOMAIN-SUFFIX,example.com</code>（匹配整个域名）或 <code>IP-CIDR,192.168.10.0/24</code>。</p>
+      <section id="custom-rules"><header class="section-header"><h2>自定义分流规则</h2></header>
         <label>强制走代理<textarea name="proxy_rules" aria-describedby="external-rule-hint" placeholder="DOMAIN-SUFFIX,example.com&#10;DOMAIN,api.example.com"></textarea></label>
-        <p id="external-rule-hint" class="hint callout">如果要导入网上的规则列表链接，请填到下面的<a href="#external-rules">「外部规则列表」</a>，不要直接粘贴在这里。</p>
+        <p id="external-rule-hint" class="hint callout">规则列表链接请填在下方<a href="#external-rules">「外部规则列表」</a>。</p>
         <label>强制直连（不走代理）<textarea name="direct_rules" placeholder="DOMAIN-SUFFIX,lan.example.com"></textarea></label>
         <label>指定到某个分组<textarea name="group_rules" aria-describedby="group-help" placeholder="chat: DOMAIN-SUFFIX,t.me&#10;media: GEOSITE,youtube&#10;ai: DOMAIN-SUFFIX,example.ai"></textarea></label>
-        <p class="hint">每行格式为“分组名: 规则类型,网址”。填写已有分组直接加入，填写新名字会自动创建分组。</p>
         <p id="group-help" class="hint callout" aria-live="polite"></p>
-        <details><summary>查看全部自动测速分组名称</summary><p id="auto-group-help" class="hint"></p><p class="hint">各地区分组默认自动挑选最快节点，也可在客户端里手动切换。规则目标还支持 DIRECT（直连）和 REJECT（拦截）。</p></details>
+        <details><summary>查看全部自动测速分组名称</summary><p id="auto-group-help" class="hint"></p></details>
       </section>
       <section id="external-rules">
-        <header class="section-header"><div><h2>外部规则列表</h2><p class="hint">导入网上的规则列表直链，由客户端在运行时自动下载更新。</p></div></header>
-        <p class="hint">这里填的是规则列表文件的直链，不是机场节点订阅链接。本网页不会访问你填写的地址。</p>
-        <details><summary>各项参数怎么选？</summary>
-        <p class="hint">客户端默认直连下载，每 24 小时自动更新一次。</p>
-        <ul class="hint">
-          <li>内容类型：domain（纯域名列表）、ipcidr（IP 网段列表）、classical（混合规则列表）。</li>
-          <li>文件格式：mrs（二进制高效格式，仅支持 domain / ipcidr）、yaml、text（纯文本）。</li>
-          <li>不知道目标分组选什么时，填 <code>proxy</code> 表示全部走代理。</li>
-        </ul>
-        </details>
+        <header class="section-header"><h2>外部规则列表</h2></header>
         <div id="rule-entries"></div>
-        <button type="button" id="add-rule-provider">添加外部规则列表</button>
+        <button type="button" id="add-rule-provider">+ 添加外部规则列表</button>
         <datalist id="policy-targets"></datalist>
       </section>
         </div>
@@ -408,29 +422,18 @@
     <div id="file-editor" hidden>
       <div id="sub-workspace" class="sub-workspace">
         <aside id="sub-sidebar" aria-label="已发布订阅列表" hidden>
-          <div id="sub-sidebar-head" class="sub-sidebar-head"><h2>我的配置订阅</h2><span id="subscription-count" class="count-pill" hidden></span></div>
+          <div id="sub-sidebar-head" class="sub-sidebar-head">
+            <div class="sub-sidebar-title"><h2>我的配置订阅</h2><span id="subscription-count" class="count-pill" hidden></span></div>
+            <div class="sub-sidebar-actions">
+              <button type="button" id="sync-all-templates" class="icon-btn icon-btn-sm" data-tooltip="全部同步新模板" title="全部同步新模板" aria-label="全部同步新模板" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7"/><path d="M13.5 2.5v2.8h-2.8"/></svg></button>
+              <button type="button" id="open-recovery-btn" class="icon-btn icon-btn-sm" data-tooltip="同步与恢复码" title="同步与恢复码" aria-label="同步与恢复码"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="8.5" r="3"/><path d="M8.5 8.5H14M12 8.5V11M14 8.5V10.5"/></svg></button>
+            </div>
+          </div>
           <div id="subscription-search-bar" hidden><input id="subscription-search" type="search" placeholder="搜索订阅名称…" aria-label="搜索订阅名称"><span id="subscription-filter-hint" class="hint"></span></div>
           <div id="subscription-list" class="sub-nav-list" role="list" aria-label="已发布配置"></div>
-          <details id="recovery-settings"><summary>同步与恢复码</summary>
-            <div class="recovery-grid">
-              <div class="recovery-box">
-                <h3>备份恢复码</h3>
-                <p class="hint">无需注册账号。复制并妥善保存，换设备导入即可继续管理这些订阅。</p>
-                <label>我的恢复码<input id="recovery-code" readonly autocomplete="off" spellcheck="false"></label>
-                <div class="action-buttons"><button id="copy-recovery" type="button" disabled>复制</button><button id="rotate-recovery" type="button">重置</button></div>
-              </div>
-              <div class="recovery-box">
-                <h3>从其他设备恢复</h3>
-                <p class="hint">粘贴 64 位恢复码即可同步已有订阅，不影响其他设备。</p>
-                <label>导入恢复码<input id="import-code" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" placeholder="粘贴 64 位恢复码"></label>
-                <div class="action-buttons"><button id="import-recovery" type="button">恢复身份</button></div>
-              </div>
-            </div>
-            <p id="storage-security-hint" class="hint recovery-footnote">所有配置、名称与链接均加密保存（v2 格式）。登录状态最长保持一年；若浏览器记录与恢复码同时丢失，服务器无法找回管理权限。</p>
-          </details>
         </aside>
         <section id="editor-card">
-          <header id="file-mode-header" class="section-header editor-header"><div><h2>高级配置文件</h2><p class="hint">直接编辑完整 values.yaml，实时检查拼写和格式错误。修改不会自动保存。</p></div></header>
+          <header id="file-mode-header" class="section-header editor-header"><h2>配置文件（values.yaml）</h2></header>
           <header id="sub-mode-header" class="sub-editor-header" hidden>
             <div class="sub-editor-top">
               <div class="sub-header-info">
@@ -442,14 +445,14 @@
                 </div>
                 <div id="sub-rename-row" class="sub-rename-row" hidden>
                   <input id="sub-rename-input" type="text" maxlength="80" placeholder="输入新的订阅名称" aria-label="订阅名称">
-                  <button type="button" id="sub-rename-save" class="btn-primary">保存</button>
-                  <button type="button" id="sub-rename-cancel">取消</button>
+                  <button type="button" id="sub-rename-save" class="icon-btn btn-primary" data-tooltip="保存名称" title="保存名称" aria-label="保存名称"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4 6.5 11.7 12.8 4.8"/></svg></button>
+                  <button type="button" id="sub-rename-cancel" class="icon-btn" data-tooltip="取消" title="取消" aria-label="取消"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
                 </div>
                 <p id="sub-active-meta" class="sub-active-meta"></p>
               </div>
               <div class="sub-header-actions">
-                <button type="button" id="sub-copy-url"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg><span id="sub-copy-url-label">复制链接</span></button>
-                <button type="button" id="save-subscription" class="btn-primary">保存更新</button>
+                <button type="button" id="sub-copy-url" class="icon-btn" data-tooltip="复制订阅链接" title="复制订阅链接" aria-label="复制订阅链接"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg></button>
+                <button type="button" id="save-subscription" class="btn-primary" title="保存并更新订阅 (Ctrl+S)">保存</button>
                 <details id="sub-more-menu" class="popover-menu">
                   <summary class="icon-btn" data-tooltip="更多操作" title="更多操作" aria-label="更多操作"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.8" cy="8" r="1.2"/></svg></summary>
                   <div class="popover-panel" role="menu">
@@ -473,6 +476,7 @@
           </div>
           <div id="editor-body">
             <div class="editor-toolbar" role="toolbar" aria-label="编辑器操作">
+              <button type="button" id="open-reference" class="icon-btn" data-tooltip="参考示例" title="参考示例（左侧对照）" aria-label="查看参考示例"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h6.5L13 6v7.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-11Z"/><path d="M9.5 2.5V6H13M5.5 8.5h5M5.5 11.2h3.5"/></svg></button>
               <button type="button" id="select-all-yaml" class="icon-btn" data-tooltip="全选" title="全选" aria-label="全选"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5V3.5a1 1 0 0 1 1-1H5M11 2.5h1.5a1 1 0 0 1 1 1V5M13.5 11v1.5a1 1 0 0 1-1 1H11M5 13.5H3.5a1 1 0 0 1-1-1V11"/><path d="M5.5 6.5h5M5.5 9.5h5"/></svg></button>
               <button type="button" id="copy-all-yaml" class="icon-btn" data-tooltip="复制全部" title="复制全部" aria-label="复制全部"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg></button>
               <button type="button" id="toggle-plain-editor" class="icon-btn" aria-pressed="false" data-tooltip="切换到原生文本模式" title="切换到原生文本模式" aria-label="切换原生文本模式"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h6.5"/></svg></button>
@@ -487,8 +491,6 @@
                   <button type="button" id="fold-all" data-monaco-only role="menuitem">全部收起</button>
                   <button type="button" id="unfold-all" data-monaco-only role="menuitem">全部展开</button>
                   <button type="button" id="fold-top" data-monaco-only role="menuitem">只看顶层</button>
-                  <div class="popover-sep"></div>
-                  <button type="button" id="open-reference" role="menuitem">查看参考示例</button>
                 </div>
               </details>
               <span class="spacer"></span>
@@ -498,46 +500,87 @@
             <textarea id="file-values" aria-label="完整配置内容" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="soft"></textarea>
             <div class="editor-statusbar"><span id="yaml-cursor-status">第 1 行，第 1 列</span><span id="yaml-copy-status" role="status" aria-live="polite"></span></div>
             <ul id="yaml-problems" aria-label="配置问题列表" hidden></ul>
-            <p id="editor-usage-hint" class="hint">图标悬停可查看功能说明；手机默认原生文本框，支持长按多选与复制。</p>
+            <p id="editor-usage-hint" class="hint" hidden></p>
           </div>
         </section>
       </div>
     </div>
-    <div id="form-actions" class="form-actions"><p id="actions-hint" class="hint">填好订阅链接后点击生成，可下载或发布为固定订阅导入客户端。</p><div class="action-buttons"><button id="generate" type="submit">生成配置</button></div><pre id="status" role="alert" hidden></pre></div>
+    <div id="form-actions" class="form-actions"><div class="action-buttons"><button id="generate" type="submit">生成配置</button></div><pre id="status" role="alert" hidden></pre></div>
   </form>
-  <footer class="page-footer">仅生成配置文件 · 实际代理连接由你的 Mihomo 客户端处理</footer>
+  <footer class="page-footer">仅生成配置文件 · 实际代理连接由 Mihomo 客户端处理</footer>
   </main>
 
   <dialog id="result-dialog" aria-labelledby="result-title" aria-describedby="result-note">
-    <div class="dialog-header"><h2 id="result-title">配置已生成</h2><button id="close-result" type="button" autofocus>关闭</button></div>
-    <p id="result-note" class="hint">可直接下载或复制使用，或发布为固定订阅链接导入客户端。内容可能含密钥，请妥善保管。</p>
+    <div class="dialog-header"><h2 id="result-title">配置已生成</h2><button id="close-result" type="button" class="icon-btn" data-tooltip="关闭" title="关闭" aria-label="关闭" autofocus><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+    <p id="result-note" class="hint">可复制、下载或发布为固定订阅链接。</p>
     <label for="result-config">生成的配置文件</label>
     <textarea id="result-config" readonly wrap="off" spellcheck="false"></textarea>
-    <label id="publish-name-field">给这份订阅起个名字（发布订阅时使用）<input id="publish-name" maxlength="80" placeholder="例如：家里电脑、手机日常"></label>
-    <div class="dialog-actions"><button id="publish" type="button" disabled>发布为订阅</button><button id="copy-config" type="button">复制配置</button><button id="download" type="button" disabled>下载配置</button></div>
-    <div id="published" hidden><label>固定订阅链接（复制到 Mihomo 客户端导入）<input id="published-url" readonly></label><div class="published-actions"><button id="copy-published" type="button">复制链接</button><button id="goto-subscriptions" type="button">前往「我的订阅」管理</button></div></div>
+    <label id="publish-name-field">订阅名称<input id="publish-name" maxlength="80" placeholder="例如：家里电脑、手机日常"></label>
+    <div class="dialog-actions"><button id="publish" type="button" disabled>发布订阅</button><button id="copy-config" type="button">复制</button><button id="download" type="button" disabled>下载配置</button></div>
+    <div id="published" hidden><label for="published-url">固定订阅链接</label><div class="published-inline-row"><input id="published-url" readonly><button id="copy-published" type="button" class="icon-btn" data-tooltip="复制链接" title="复制链接" aria-label="复制链接"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg></button></div><div class="published-actions"><button id="goto-subscriptions" type="button">前往「我的订阅」</button></div></div>
     <p id="publish-message" class="hint" role="status" hidden></p>
     <p id="copy-message" class="hint" role="status" aria-live="polite" hidden></p>
   </dialog>
 
   <dialog id="reference-dialog" aria-labelledby="reference-title" aria-describedby="reference-note">
-    <div class="dialog-header"><h2 id="reference-title">参考配置示例</h2><button id="close-reference" type="button" autofocus>关闭</button></div>
-    <p id="reference-note" class="hint">完整示例包含常用及高级写法。复制后请把里面的示例订阅和密钥替换成你自己的，不会覆盖当前编辑区内容。</p>
-    <textarea id="reference-values" aria-label="参考配置示例" readonly wrap="off" spellcheck="false"></textarea>
-    <div class="dialog-actions"><button id="copy-reference" type="button" disabled>复制参考配置</button></div>
-    <p id="reference-message" class="hint" role="status" aria-live="polite" hidden></p>
+    <div id="reference-drag-handle" class="reference-drag-handle">
+      <div class="reference-title-wrap">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="4" r="1.1"/><circle cx="10.5" cy="4" r="1.1"/><circle cx="5.5" cy="8" r="1.1"/><circle cx="10.5" cy="8" r="1.1"/><circle cx="5.5" cy="12" r="1.1"/><circle cx="10.5" cy="12" r="1.1"/></svg>
+        <h2 id="reference-title">参考示例</h2>
+      </div>
+      <div class="reference-head-actions">
+        <button id="select-reference" type="button" class="icon-btn icon-btn-sm" data-tooltip="全选" title="全选" aria-label="全选参考示例" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5V3.5a1 1 0 0 1 1-1H5M11 2.5h1.5a1 1 0 0 1 1 1V5M13.5 11v1.5a1 1 0 0 1-1 1H11M5 13.5H3.5a1 1 0 0 1-1-1V11"/><path d="M5.5 6.5h5M5.5 9.5h5"/></svg></button>
+        <button id="copy-reference-selection" type="button" class="icon-btn icon-btn-sm" data-tooltip="复制选中" title="复制选中内容" aria-label="复制选中内容" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h8M4 7.5h5M4 11.5h3"/><path d="M10.5 9.5h3v3h-3z"/></svg></button>
+        <button id="copy-reference" type="button" class="icon-btn icon-btn-sm" data-tooltip="复制全部" title="复制全部" aria-label="复制全部" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg></button>
+        <button id="close-reference" type="button" class="icon-btn icon-btn-sm" data-tooltip="关闭" title="关闭" aria-label="关闭参考示例"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+    </div>
+    <div class="reference-body">
+      <p id="reference-note" class="sr-only">可直接选中局部复制或拖动标题栏对照编辑，不会覆盖编辑区内容。</p>
+      <textarea id="reference-values" aria-label="参考配置示例" readonly wrap="off" spellcheck="false"></textarea>
+      <p id="reference-message" class="hint" role="status" aria-live="polite" hidden></p>
+    </div>
+  </dialog>
+
+  <dialog id="recovery-settings" aria-labelledby="recovery-title">
+    <div class="dialog-header"><h2 id="recovery-title">同步与恢复码</h2><button id="close-recovery" type="button" class="icon-btn" data-tooltip="关闭" title="关闭" aria-label="关闭" autofocus><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+    <div class="recovery-sections">
+      <div class="recovery-card">
+        <div class="recovery-card-head">
+          <h3>我的恢复码</h3>
+          <p class="hint">妥善保存，用于在其他设备同步订阅。</p>
+        </div>
+        <div class="recovery-inline-row">
+          <input id="recovery-code" class="recovery-code-field" aria-label="我的恢复码" readonly autocomplete="off" spellcheck="false" placeholder="发布订阅或重置恢复码后在此显示">
+          <button id="copy-recovery" type="button" class="icon-btn" data-tooltip="复制恢复码" title="复制恢复码" aria-label="复制恢复码" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg></button>
+          <button id="rotate-recovery" type="button" class="icon-btn" data-tooltip="重置恢复码" title="重置恢复码" aria-label="重置恢复码"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7"/><path d="M13.5 2.5v2.8h-2.8"/></svg></button>
+        </div>
+      </div>
+      <div class="recovery-card">
+        <div class="recovery-card-head">
+          <h3>从其他设备恢复</h3>
+          <p class="hint">粘贴 64 位恢复码同步已有订阅。</p>
+        </div>
+        <div class="recovery-inline-row">
+          <input id="import-code" class="recovery-code-field" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" aria-label="导入恢复码" placeholder="粘贴 64 位恢复码">
+          <button id="import-recovery" type="button" class="btn-primary">恢复</button>
+        </div>
+      </div>
+    </div>
+    <p id="recovery-message" role="status" aria-live="polite" hidden></p>
+    <p id="storage-security-hint" class="hint recovery-footnote">配置与链接均加密保存（v2），服务器无法找回丢失的恢复码。</p>
   </dialog>
 
   <template id="provider-template">
     <div class="provider-entry" data-entry>
       <input type="hidden" name="provider_id">
-      <input name="provider_url" type="url" placeholder="粘贴机场订阅链接，例如 https://example.com/sub.yaml" aria-label="订阅链接" aria-describedby="providers-hint">
-      <button type="button" data-remove>移除</button>
+      <input name="provider_url" type="url" placeholder="https://example.com/sub.yaml" aria-label="订阅链接" aria-describedby="providers-hint">
+      <button type="button" class="icon-btn btn-danger" data-remove data-tooltip="移除" title="移除" aria-label="移除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>
       <details>
-        <summary>自定义名称或节点前缀（可选）</summary>
+        <summary class="icon-btn" data-tooltip="名称与前缀" title="自定义名称或节点前缀" aria-label="自定义名称或节点前缀"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.2" fill="var(--input)"/><circle cx="15" cy="16" r="2.2" fill="var(--input)"/></svg></summary>
         <div class="grid">
-          <label>订阅名称（留空自动命名）<input name="provider_name"></label>
-          <label>节点名前缀（可选）<input name="provider_prefix"></label>
+          <label>订阅名称<input name="provider_name"></label>
+          <label>节点前缀<input name="provider_prefix"></label>
         </div>
       </details>
     </div>
@@ -564,7 +607,7 @@
       <label>指定分流网段（仅第二种方式使用，每行一个 CIDR）<textarea name="wg_routes" placeholder="192.168.50.0/24"></textarea></label>
       <label>内网域名（可选，每行一个裸域名，匹配自身及子域名）<textarea name="wg_domains" placeholder="office.internal"></textarea></label>
       <p class="hint">内网模式禁止生成 /0 全网分流。若 allowed-ips 使用 0.0.0.0/0 或 ::/0，请选择指定较窄网段或仅域名分流。内网域名需要可用的 DNS；不会自动配置 DNS 或建立 WG 连接。</p>
-      <button type="button" data-remove>移除此 WG 节点</button>
+      <button type="button" class="icon-btn btn-danger" data-remove data-tooltip="移除此 WG 节点" title="移除此 WG 节点" aria-label="移除此 WG 节点"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>
     </fieldset>
   </template>
   <template id="subscription-group-template">
@@ -574,7 +617,7 @@
       <label>目标分组（可输入新名称）<input name="subscription_group_name" list="subscription-group-targets" value="my_proxy" placeholder="my_proxy 或自定义名称" required></label>
       <p class="hint">勾选要加入的订阅；无需填写订阅 URL 或内部编号。</p>
       <div data-subscription-sources></div>
-      <div class="action-buttons"><button type="button" data-select-all>全选</button><button type="button" data-remove>移除此分组设置</button></div>
+      <div class="action-buttons"><button type="button" data-select-all>全选</button><button type="button" class="icon-btn btn-danger" data-remove data-tooltip="移除此分组设置" title="移除此分组设置" aria-label="移除此分组设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button></div>
     </fieldset>
   </template>
   <template id="rule-template">
@@ -589,7 +632,7 @@
         <label>IP 规则解析选项<select name="rule_no_resolve"><option value="">默认</option><option value="no-resolve">不主动解析域名（no-resolve）</option></select></label>
       </div>
       <p class="hint">名称不能与已有内置规则源重复。目标组可从建议列表中选择，也可使用本表单生成的 wg_名称。更复杂的缓存路径、下载代理等设置请使用 YAML 模式的 custom_rule_providers。</p>
-      <button type="button" data-remove>移除此规则集</button>
+      <button type="button" class="icon-btn btn-danger" data-remove data-tooltip="移除此规则集" title="移除此规则集" aria-label="移除此规则集"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>
     </fieldset>
   </template>
 
@@ -775,9 +818,8 @@
       fileValues.wrap = plainWrapEnabled ? 'soft' : 'off';
       fileValues.classList.toggle('no-wrap', !plainWrapEnabled);
       if (editorUsageHint) {
-        editorUsageHint.textContent = plainEditorMode
-          ? '当前为原生文本模式（适合手机/触屏）：支持系统长按多选与复制，保留实时校验与点击错误跳转。'
-          : '图标悬停可看功能说明；触屏设备可点上方文本图标切到原生文本模式，点击下方问题可跳转定位。';
+        editorUsageHint.hidden = !plainEditorMode;
+        editorUsageHint.textContent = plainEditorMode ? '原生文本模式：支持长按多选与复制。' : '';
       }
     }
     function setPlainEditorMode(next, shouldFocus = false) {
@@ -979,7 +1021,7 @@
       subscriptionsMode.hidden = !hasSubs && !isSub;
       recoverEntry.hidden = hasSubs || isSub;
       document.querySelector('#sub-workspace').classList.toggle('has-sidebar', isSub && hasSubs);
-      document.querySelector('#sub-sidebar').hidden = !isSub;
+      document.querySelector('#sub-sidebar').hidden = !(isSub && hasSubs);
       document.querySelector('#sub-sidebar-head').hidden = !hasSubs;
       document.querySelector('#subscription-list').hidden = !hasSubs;
       if (!hasSubs) document.querySelector('#subscription-search-bar').hidden = true;
@@ -1354,10 +1396,12 @@
         feedback.hidden = false;
       }
       if (copied && labelTarget) {
-        const original = labelTarget.textContent;
-        labelTarget.textContent = '已复制 ✓';
-        if (typeof setTimeout === 'function') {
-          setTimeout(() => { if (labelTarget.textContent === '已复制 ✓') labelTarget.textContent = original; }, 1600);
+        const originalTip = labelTarget.dataset?.tooltip;
+        if (originalTip !== undefined) {
+          labelTarget.dataset.tooltip = '已复制 ✓';
+          if (typeof setTimeout === 'function') {
+            setTimeout(() => { if (labelTarget.dataset.tooltip === '已复制 ✓') labelTarget.dataset.tooltip = originalTip; }, 1600);
+          }
         }
       }
       return copied;
@@ -1368,7 +1412,7 @@
     referenceDialog.onclose = () => referenceButton.focus();
     const subscriptionList = document.querySelector('#subscription-list');
     const subscriptionSearch = document.querySelector('#subscription-search');
-    const subscriptionMessage = document.querySelector('#subscription-message'), emptyMessage = document.querySelector('#sub-empty-message'), recoveryCode = document.querySelector('#recovery-code');
+    const subscriptionMessage = document.querySelector('#subscription-message'), emptyMessage = document.querySelector('#sub-empty-message'), recoveryMessage = document.querySelector('#recovery-message'), recoveryCode = document.querySelector('#recovery-code'), recoveryDialog = document.querySelector('#recovery-settings');
     const publish = document.querySelector('#publish'), publishedUrl = document.querySelector('#published-url'), publishMessage = document.querySelector('#publish-message');
     const publishName = document.querySelector('#publish-name');
     const saveSubscriptionButton = document.querySelector('#save-subscription');
@@ -1378,18 +1422,36 @@
       return subscriptionRows.length > 0 ? subscriptionMessage : emptyMessage;
     }
     function setSubFeedback(text, kind = '') {
-      for (const box of [subscriptionMessage, emptyMessage]) {
+      for (const box of [subscriptionMessage, emptyMessage, recoveryMessage]) {
+        if (!box) continue;
         box.textContent = '';
         box.hidden = true;
         box.classList?.toggle('is-error', false);
         box.classList?.toggle('is-success', false);
       }
       if (!text) return;
-      const box = activeSubFeedback();
-      box.textContent = text;
-      box.classList?.toggle('is-error', kind === 'error');
-      box.classList?.toggle('is-success', kind === 'success');
-      box.hidden = false;
+      const targets = [activeSubFeedback()];
+      if (recoveryDialog?.open && recoveryMessage) targets.push(recoveryMessage);
+      for (const box of targets) {
+        box.textContent = text;
+        box.classList?.toggle('is-error', kind === 'error');
+        box.classList?.toggle('is-success', kind === 'success');
+        box.hidden = false;
+      }
+    }
+    function openRecoveryDialog({focusImport = false} = {}) {
+      if (!recoveryDialog) return;
+      if (recoveryMessage) {
+        recoveryMessage.textContent = '';
+        recoveryMessage.hidden = true;
+        recoveryMessage.classList?.toggle('is-error', false);
+        recoveryMessage.classList?.toggle('is-success', false);
+      }
+      if (!recoveryDialog.open) {
+        if (typeof recoveryDialog.showModal === 'function') recoveryDialog.showModal();
+        else recoveryDialog.open = true;
+      }
+      if (focusImport) subButton('import-code').focus?.();
     }
     function formatUpdatedAt(raw) {
       const text = String(raw || '');
@@ -1404,6 +1466,8 @@
       const sideCount = subButton('subscription-count');
       sideCount.textContent = String(count);
       sideCount.hidden = !subscriptionsLoaded || count === 0;
+      const syncAllButton = subButton('sync-all-templates');
+      if (syncAllButton) syncAllButton.hidden = !subscriptionsLoaded || count === 0;
       const tabCount = subButton('subscriptions-tab-count');
       tabCount.textContent = String(count);
       tabCount.hidden = count === 0;
@@ -1428,9 +1492,11 @@
       for (const id of ['sub-rename-trigger', 'sub-preview-btn', 'sub-rename-menu-btn', 'sub-save-as-new', 'sub-reset-url', 'sub-delete-btn']) {
         subButton(id).disabled = subscriptionBusy || !hasSub;
       }
-      for (const id of ['rotate-recovery', 'import-recovery', 'empty-import-recovery', 'recover-entry', 'subscriptions-mode']) {
+      for (const id of ['rotate-recovery', 'import-recovery', 'empty-import-recovery', 'open-recovery-btn', 'recover-entry', 'subscriptions-mode']) {
         subButton(id).disabled = subscriptionBusy;
       }
+      const syncAllButton = subButton('sync-all-templates');
+      if (syncAllButton) syncAllButton.disabled = subscriptionBusy || !subscriptionRows.some(row => row.has_source !== false);
       subButton('copy-recovery').disabled = subscriptionBusy || !recoveryCode.value;
       updateSubscriptionCountBadges();
       updateEditingUi();
@@ -1440,7 +1506,10 @@
       publishMessage.textContent = ''; publishMessage.hidden = true;
     }
     function showRecovery(result) {
-      if (result.recovery_code) { recoveryCode.value = result.recovery_code; subButton('recovery-settings').open = true; }
+      if (result.recovery_code) {
+        recoveryCode.value = result.recovery_code;
+        syncSubscriptionButtons();
+      }
     }
     function setEditing(row) {
       editingSubscription = row ? {
@@ -1543,10 +1612,13 @@
       if (feedback) { feedback.textContent = ''; feedback.hidden = true; feedback.classList?.toggle('is-error', false); feedback.classList?.toggle('is-success', false); }
       try { await action(); }
       catch (error) {
-        const box = feedback || activeSubFeedback();
-        box.textContent = '错误：' + error.message;
-        box.classList?.toggle('is-error', true);
-        box.hidden = false;
+        if (feedback) {
+          feedback.textContent = '错误：' + error.message;
+          feedback.classList?.toggle('is-error', true);
+          feedback.hidden = false;
+        } else {
+          setSubFeedback('错误：' + error.message, 'error');
+        }
       }
       finally { subscriptionBusy = false; syncSubscriptionButtons(); }
     }
@@ -1585,18 +1657,16 @@
           if (needsLoad) await loadRowSource(target);
           else { syncWorkspaceVisibility(); refreshYamlEditor(); updateEditingUi(); }
         } else if (expandRecovery) {
-          subButton('recovery-settings').open = true;
-          subButton('import-code').focus?.();
+          openRecoveryDialog({focusImport: true});
         }
       });
     }
     subscriptionsMode.onclick = () => openSubscriptionsTab();
     recoverEntry.onclick = () => openSubscriptionsTab({expandRecovery: true});
     subButton('empty-go-create').onclick = () => setMode('form');
-    subButton('empty-import-recovery').onclick = () => {
-      subButton('recovery-settings').open = true;
-      subButton('import-code').focus?.();
-    };
+    subButton('empty-import-recovery').onclick = () => openRecoveryDialog({focusImport: true});
+    subButton('open-recovery-btn').onclick = () => openRecoveryDialog();
+    subButton('close-recovery').onclick = () => recoveryDialog.close();
     function publishSnapshot() {
       return subscriptionAction(publishMessage, async () => {
         if (!config) return;
@@ -1654,16 +1724,43 @@
       } finally {
         if (generation === snapshotVersion) {
           subscriptionBusy = false;
-          saveSubscriptionButton.textContent = '保存更新';
+          saveSubscriptionButton.textContent = '保存';
           syncSubscriptionButtons();
         }
       }
     }
     saveSubscriptionButton.onclick = () => saveCurrentSubscription(false);
     subButton('sub-save-as-new').onclick = () => saveCurrentSubscription(true);
+    subButton('sync-all-templates').onclick = () => {
+      if (!subscriptionRows.length || subscriptionBusy) return;
+      if (isSubscriptionDirty() && !confirm('当前订阅有未保存修改，同步将按各订阅已保存的源配置重新生成，是否继续？')) return;
+      return subscriptionAction(subscriptionMessage, async () => {
+        setSubFeedback('正在按最新模板同步全部订阅…');
+        await ensureIdentity();
+        const result = await subscriptionApi('/api/subscriptions/sync-template', 'POST', {});
+        if (Array.isArray(result.subscriptions)) {
+          subscriptionRows = result.subscriptions;
+          if (editingSubscription) {
+            const matched = subscriptionRows.find(row => row.id === editingSubscription.id);
+            if (matched) setEditing(matched);
+          }
+          updateSubscriptionCountBadges();
+          renderSubscriptionNav();
+        }
+        const updated = Array.isArray(result.updated) ? result.updated : [];
+        const skipped = Array.isArray(result.skipped) ? result.skipped : [];
+        const failed = Array.isArray(result.failed) ? result.failed : [];
+        const parts = [];
+        if (updated.length) parts.push(`已按最新模板同步 ${updated.length} 个订阅，原链接均保持不变`);
+        if (skipped.length) parts.push(`跳过 ${skipped.length} 个未保存源文件的旧订阅`);
+        if (failed.length) parts.push(`${failed.length} 个失败（${failed.map(item => `${item.name}：${item.error}`).join('；')}）`);
+        const summary = parts.length ? `${parts.join('；')}。` : '没有可同步的订阅。';
+        setSubFeedback(summary, failed.length ? 'error' : (updated.length ? 'success' : ''));
+      });
+    };
     subButton('sub-copy-url').onclick = () => {
       if (editingSubscription?.url) {
-        return copyPlainText(editingSubscription.url, subButton('sub-copy-url-label'), subscriptionMessage);
+        return copyPlainText(editingSubscription.url, subButton('sub-copy-url'), subscriptionMessage);
       }
     };
     subButton('sub-preview-btn').onclick = () => {
@@ -1731,7 +1828,16 @@
       });
     };
     subButton('copy-published').onclick = () => copyPreview(publishedUrl, publishMessage, subButton('copy-published'), resultDialog);
-    subButton('copy-recovery').onclick = () => copyPreview(recoveryCode, activeSubFeedback(), subButton('copy-recovery'));
+    subButton('copy-recovery').onclick = async () => {
+      const target = activeSubFeedback();
+      await copyPreview(recoveryCode, target, subButton('copy-recovery'), recoveryDialog);
+      if (recoveryDialog?.open && recoveryMessage && target.textContent) {
+        recoveryMessage.textContent = target.textContent;
+        recoveryMessage.classList?.toggle('is-error', false);
+        recoveryMessage.classList?.toggle('is-success', true);
+        recoveryMessage.hidden = false;
+      }
+    };
     subButton('rotate-recovery').onclick = () => subscriptionAction(null, async () => {
       if (!confirm('重置恢复码？旧码将立即失效，已登录设备不受影响。')) return;
       recoveryCode.value = '';
@@ -1765,20 +1871,105 @@
       if (event.key === 'Escape') { closePopovers(); return; }
       if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
       if (String(event.key || '').toLowerCase() !== 's') return;
-      if (resultDialog.open || referenceDialog.open) return;
+      if (resultDialog.open || recoveryDialog?.open) return;
       event.preventDefault();
       if (mode === 'subscriptions' && editingSubscription) return saveCurrentSubscription(false);
       if (typeof form.requestSubmit === 'function') form.requestSubmit();
       else return form.onsubmit({preventDefault() {}});
     });
     syncSubscriptionButtons();
+    const referenceDragHandle = document.querySelector('#reference-drag-handle');
+    if (referenceDragHandle && typeof referenceDragHandle.addEventListener === 'function') {
+      let dragState = null;
+      const clampReferencePosition = (left, top) => {
+        const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+        const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+        const rect = typeof referenceDialog.getBoundingClientRect === 'function'
+          ? referenceDialog.getBoundingClientRect()
+          : { width: 520, height: 500 };
+        const maxLeft = Math.max(8, vw - Math.min(rect.width || 300, vw - 16) - 8);
+        const maxTop = Math.max(8, vh - 56);
+        return {
+          left: Math.min(maxLeft, Math.max(8, left)),
+          top: Math.min(maxTop, Math.max(8, top))
+        };
+      };
+      referenceDragHandle.addEventListener('pointerdown', event => {
+        if (event.button !== undefined && event.button !== 0) return;
+        if (event.target && typeof event.target.closest === 'function' && event.target.closest('button')) return;
+        const rect = typeof referenceDialog.getBoundingClientRect === 'function'
+          ? referenceDialog.getBoundingClientRect()
+          : { left: 24, top: 84 };
+        dragState = {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          originLeft: rect.left,
+          originTop: rect.top
+        };
+        referenceDragHandle.classList?.add('is-dragging');
+        try { referenceDragHandle.setPointerCapture?.(event.pointerId); } catch {}
+        event.preventDefault?.();
+      });
+      referenceDragHandle.addEventListener('pointermove', event => {
+        if (!dragState || event.pointerId !== dragState.pointerId) return;
+        const pos = clampReferencePosition(
+          dragState.originLeft + (event.clientX - dragState.startX),
+          dragState.originTop + (event.clientY - dragState.startY)
+        );
+        if (referenceDialog.style) {
+          referenceDialog.style.left = `${Math.round(pos.left)}px`;
+          referenceDialog.style.top = `${Math.round(pos.top)}px`;
+          referenceDialog.style.right = 'auto';
+        }
+      });
+      const finishDrag = event => {
+        if (!dragState || (event && event.pointerId !== dragState.pointerId)) return;
+        referenceDragHandle.classList?.remove('is-dragging');
+        try { referenceDragHandle.releasePointerCapture?.(dragState.pointerId); } catch {}
+        dragState = null;
+      };
+      referenceDragHandle.addEventListener('pointerup', finishDrag);
+      referenceDragHandle.addEventListener('pointercancel', finishDrag);
+    }
+    const selectReferenceButton = document.querySelector('#select-reference');
+    const copyReferenceSelectionButton = document.querySelector('#copy-reference-selection');
+    if (selectReferenceButton) {
+      selectReferenceButton.onclick = () => {
+        if (!referenceValues.value) return;
+        referenceValues.focus?.();
+        referenceValues.select?.();
+        referenceValues.setSelectionRange?.(0, referenceValues.value.length);
+      };
+    }
+    if (copyReferenceSelectionButton) {
+      copyReferenceSelectionButton.onclick = async () => {
+        const text = referenceValues.value || '';
+        const start = typeof referenceValues.selectionStart === 'number' ? referenceValues.selectionStart : 0;
+        const end = typeof referenceValues.selectionEnd === 'number' ? referenceValues.selectionEnd : 0;
+        const selected = end > start ? text.slice(start, end) : '';
+        if (!selected) {
+          referenceMessage.textContent = '请先选中要复制的片段，或点右侧图标复制全部。';
+          referenceMessage.hidden = false;
+          return;
+        }
+        const ok = await copyPlainText(selected, copyReferenceSelectionButton, null);
+        referenceMessage.textContent = ok ? `已复制选中内容（${selected.length} 字符）。` : '自动复制失败，请使用系统复制菜单。';
+        referenceMessage.hidden = false;
+      };
+    }
     let referenceRequest = 0;
     referenceButton.onclick = async () => {
       closePopovers();
       const request = ++referenceRequest;
       referenceValues.value = ''; referenceCopy.disabled = true;
+      if (selectReferenceButton) selectReferenceButton.disabled = true;
+      if (copyReferenceSelectionButton) copyReferenceSelectionButton.disabled = true;
       referenceMessage.textContent = '正在加载参考配置…'; referenceMessage.hidden = false;
-      referenceDialog.showModal();
+      if (!referenceDialog.open) {
+        if (typeof referenceDialog.show === 'function') referenceDialog.show();
+        else referenceDialog.open = true;
+      }
       try {
         const response = await fetch('/examples/values.yaml');
         if (!response.ok) throw new Error('reference unavailable');
@@ -1786,6 +1977,8 @@
         if (!text.trim()) throw new Error('empty reference');
         if (request !== referenceRequest) return;
         referenceValues.value = text; referenceCopy.disabled = false;
+        if (selectReferenceButton) selectReferenceButton.disabled = false;
+        if (copyReferenceSelectionButton) copyReferenceSelectionButton.disabled = false;
         referenceMessage.textContent = ''; referenceMessage.hidden = true;
       } catch {
         if (request !== referenceRequest) return;

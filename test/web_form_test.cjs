@@ -49,6 +49,34 @@ test("reference copy uses its own text and closing restores focus", async () => 
   assert.equal(element("#open-reference").focused, true);
 });
 
+test("reference dialog opens non-modally from permanent toolbar button and can be dragged", async () => {
+  const toolbarHtml = html.slice(html.indexOf('<div class="editor-toolbar"'), html.indexOf('<div id="monaco-editor"'));
+  const moreMenuStart = toolbarHtml.indexOf('<details id="editor-more-menu"');
+  const openRefIdx = toolbarHtml.indexOf('id="open-reference"');
+  assert.ok(openRefIdx > -1 && openRefIdx < moreMenuStart, "#open-reference should be a permanent toolbar button outside more-menu");
+
+  const { context, element } = page(false, {}, { window: { innerWidth: 1280, innerHeight: 800 } });
+  let showCalls = 0, modalCalls = 0;
+  const dialog = element("#reference-dialog");
+  dialog.show = () => { showCalls++; dialog.open = true; };
+  dialog.showModal = () => { modalCalls++; dialog.open = true; };
+  dialog.getBoundingClientRect = () => ({ left: 700, top: 84, width: 520, height: 500 });
+  context.fetch = async () => ({ ok: true, text: async () => "port: 7890\n" });
+
+  await element("#open-reference").onclick();
+  assert.equal(dialog.open, true);
+  assert.equal(showCalls, 1);
+  assert.equal(modalCalls, 0);
+
+  const handle = element("#reference-drag-handle");
+  handle.listeners.pointerdown({ button: 0, pointerId: 1, clientX: 800, clientY: 100, preventDefault() {} });
+  handle.listeners.pointermove({ pointerId: 1, clientX: 650, clientY: 160 });
+  handle.listeners.pointerup({ pointerId: 1 });
+  assert.equal(dialog.style.left, "550px");
+  assert.equal(dialog.style.top, "144px");
+  assert.equal(dialog.style.right, "auto");
+});
+
 test("reference loading failure is visible and retry does not leave stale content", async () => {
   const { context, element } = page(false);
   context.fetch = async () => ({ ok: false });
@@ -660,6 +688,10 @@ function page(ip4p, extraFields = {}, envOverrides = {}) {
         value: "",
         open: false,
         dataset: {},
+        style: {},
+        show() {
+          this.open = true;
+        },
         showModal() {
           this.open = true;
         },
@@ -674,6 +706,8 @@ function page(ip4p, extraFields = {}, envOverrides = {}) {
           this.selected = true;
         },
         classList: {
+          add() {},
+          remove() {},
           toggle() {},
           contains() {
             return false;
@@ -1307,6 +1341,49 @@ test("subscriptions tab supports search, inline rename, direct copy and one-step
   await element("#subscription-list").children[1].onclick();
   assert.equal(element("#sub-active-name").textContent, "手机日常");
   assert.equal(element("#file-values").value, "port: 7892\n");
+});
+
+test("sync-all-templates button calls POST /api/subscriptions/sync-template and reports summary", async () => {
+  const { context, element } = page(false);
+  const rows = [
+    { id: "sub1", name: "家里电脑", url: "https://example.com/s/1", updated_at: "2025-12-10T07:45:00Z", has_source: true },
+    { id: "sub2", name: "旧快照", url: "https://example.com/s/2", updated_at: "2025-12-11T08:00:00Z", has_source: false },
+  ];
+  const calls = [];
+  context.fetch = async (url, options = {}) => {
+    calls.push([url, options.method || "GET", options.headers || {}]);
+    if (url === "/api/identity") return { ok: true, json: async () => ({}) };
+    if (url === "/api/subscriptions" && (options.method || "GET") === "GET")
+      return { ok: true, json: async () => ({ subscriptions: rows.map((r) => ({ ...r })) }) };
+    if (url === "/api/subscriptions/sub1/source")
+      return { ok: true, json: async () => ({ id: "sub1", name: "家里电脑", source: "port: 7890\n" }) };
+    if (url === "/api/subscriptions/sync-template" && options.method === "POST")
+      return {
+        ok: true,
+        json: async () => ({
+          updated: [{ id: "sub1", name: "家里电脑" }],
+          skipped: [{ id: "sub2", name: "旧快照", reason: "未保存源文件" }],
+          failed: [],
+          subscriptions: [
+            { ...rows[0], updated_at: "2026-12-28T14:30:00Z" },
+            rows[1],
+          ],
+        }),
+      };
+    return { ok: true, json: async () => ({}) };
+  };
+
+  await element("#subscriptions-mode").onclick();
+  const syncBtn = element("#sync-all-templates");
+  assert.equal(syncBtn.hidden, false);
+  assert.equal(syncBtn.disabled, false);
+
+  await syncBtn.onclick();
+  const syncCall = calls.find(([url, method]) => url === "/api/subscriptions/sync-template" && method === "POST");
+  assert.ok(syncCall, "should POST /api/subscriptions/sync-template");
+  assert.equal(syncCall[2]["X-Mihomo-Request"], "1");
+  assert.match(element("#subscription-message").textContent, /已按最新模板同步 1 个订阅/);
+  assert.match(element("#subscription-message").textContent, /跳过 1 个未保存源文件的旧订阅/);
 });
 
 test("IP4P is an opt-in checkbox with a core compatibility notice", () => {

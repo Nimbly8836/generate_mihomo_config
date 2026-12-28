@@ -246,6 +246,63 @@ class SubscriptionStore
     read_download(token).fetch('config')
   end
 
+  # Re-render every subscription with a saved source under the authenticated owner's session.
+  # Keeps the exact public token/URL, name, and source; isolates per-item failures without
+  # relaxing /s/<token> snapshot-only encryption boundaries.
+  def sync_all(session)
+    items = transaction do |db|
+      access = owner(db, session)
+      rows = db.execute('SELECT id, owner, token_hash, private_data, config, source FROM subscriptions WHERE owner = ? ORDER BY rowid', [access.id])
+      rows.map do |row|
+        data = private_data(access, row)
+        content_key = SubscriptionCrypto.decode_key(data.fetch('key'))
+        existing_config = SubscriptionCrypto.text(content_key, row['config'], "config:#{access.id}:#{row['id']}")
+        existing_secret = extract_config_secret(existing_config)
+        source_text = row['source'] ? SubscriptionCrypto.text(access.key, row['source'], "source:#{access.id}:#{row['id']}") : nil
+        { 'id' => row['id'], 'name' => data['name'], 'source' => source_text, 'secret' => existing_secret }
+      end
+    end
+
+    updated = []
+    skipped = []
+    failed = []
+
+    items.each do |item|
+      if item['source'].nil?
+        skipped << { 'id' => item['id'], 'name' => item['name'], 'reason' => '未保存源文件' }
+        next
+      end
+
+      begin
+        new_config = yield(item['source'], item['secret'])
+        validate_config(new_config)
+        saved_name = transaction(write: true) do |db|
+          access = owner(db, session)
+          encrypted = db.get_first_row('SELECT * FROM subscriptions WHERE id = ? AND owner = ?', [item['id'], access.id])
+          next nil unless encrypted
+
+          row = private_data(access, encrypted).merge('owner' => access.id)
+          row.delete('key')
+          row['source'] = SubscriptionCrypto.text(access.key, encrypted['source'], "source:#{access.id}:#{item['id']}") if encrypted['source']
+          next nil if row['source'].nil?
+
+          row['config'] = new_config
+          row['updated_at'] = Time.now.utc.iso8601
+          row['has_source'] = true
+          persist_subscription(db, access, item['id'], row, create: false)
+          row['name']
+        end
+        updated << { 'id' => item['id'], 'name' => saved_name } if saved_name
+      rescue WebError, ArgumentError => e
+        failed << { 'id' => item['id'], 'name' => item['name'], 'error' => e.message }
+      rescue StandardError
+        failed << { 'id' => item['id'], 'name' => item['name'], 'error' => '生成失败，已保留原快照' }
+      end
+    end
+
+    { 'updated' => updated, 'skipped' => skipped, 'failed' => failed, 'subscriptions' => list(session) }
+  end
+
   def read_download(token)
     raise WebError.new(404, '订阅不存在') unless token.is_a?(String) && token.match?(TOKEN)
 
@@ -466,6 +523,14 @@ class SubscriptionStore
     unless source.is_a?(String) && source.bytesize.between?(1, MAX_SOURCE) && parse_yaml(source).is_a?(Hash)
       raise WebError.new(422, '源配置必须是有效的 values.yaml 映射，且不超过 512 KiB')
     end
+  end
+
+  def extract_config_secret(config_text)
+    parsed = parse_yaml(config_text)
+    secret = parsed['secret'] if parsed.is_a?(Hash)
+    secret.is_a?(String) && !secret.strip.empty? ? secret : nil
+  rescue WebError
+    nil
   end
 
   def parse_yaml(text)
