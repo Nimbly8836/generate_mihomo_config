@@ -146,18 +146,28 @@ class TemplateContext
   CUSTOM_RULE_PROVIDER_FORMATS = %w[yaml text mrs].freeze
   VALID_GROUP_MODES = %w[simple detailed].freeze
   VALID_DNS_MODES = %w[default doh_ip system].freeze
-  SIMPLE_GROUP_NAMES = %w[ai game media chat dev cloud download adult china other].freeze
-  ALWAYS_SERVICE_GROUP_NAMES = %w[apple apple_download bahamut].freeze
+  SIMPLE_GROUP_NAMES = %w[ai media chat dev game cloud download adult china other].freeze
+  ALWAYS_SERVICE_GROUP_NAMES = %w[bahamut apple apple_download].freeze
   DETAILED_GROUP_PARENTS = {
-    'openai' => 'ai', 'claude' => 'ai', 'gemini' => 'ai', 'copilot' => 'ai',
-    'steam' => 'game', 'epic' => 'game', 'blizzard' => 'game', 'ps' => 'game',
-    'xbox' => 'game', 'nintendo' => 'game',
-    'youtube' => 'media', 'netflix' => 'media', 'disney' => 'media', 'prime' => 'media',
-    'hbo' => 'media', 'twitch' => 'media', 'spotify' => 'media', 'tiktok' => 'media', 'bahamut' => 'tw',
-    'telegram' => 'chat', 'discord' => 'chat', 'whatsapp' => 'chat', 'x' => 'chat',
-    'github' => 'dev', 'gitlab' => 'dev', 'docker' => 'dev',
-    'google' => 'ai', 'apple' => 'cloud', 'apple_download' => 'china', 'microsoft' => 'cloud', 'onedrive' => 'cloud'
+    'openai' => 'ai', 'claude' => 'ai', 'gemini' => 'ai', 'google' => 'ai',
+    'youtube' => 'media', 'netflix' => 'media', 'tiktok' => 'media', 'bahamut' => 'tw',
+    'telegram' => 'chat',
+    'github' => 'dev',
+    'steam' => 'game',
+    'apple' => 'cloud', 'apple_download' => 'china'
   }.freeze
+  DEFAULT_HIDDEN_GROUP_NAMES = %w[apple_download webrtc default domestic other].freeze
+  # Ordered business sections: each parent is immediately followed by its high-frequency child groups.
+  BUSINESS_GROUP_SECTIONS = [
+    ['ai', %w[openai claude gemini google]],
+    ['media', %w[youtube netflix tiktok bahamut]],
+    ['chat', %w[telegram]],
+    ['dev', %w[github]],
+    ['game', %w[steam]],
+    ['cloud', %w[apple]],
+    ['download', []],
+    ['adult', []]
+  ].freeze
   INFO_NODE_EXCLUDE_PATTERN = '套餐|重置|剩余|到期|过期|有效期|流量|余额|官网|网址|失联|防失|订阅|账[户号]|公告|客服|售后|群组|电报群|TG群|交流群'
   WEBRTC_STUN_DOMAINS = %w[
     stun.l.google.com
@@ -476,7 +486,7 @@ class TemplateContext
   }.freeze
 
   attr_reader :proxy_providers, :local_proxies, :local_proxy_groups, :local_rules, :proxy_rules,
-              :direct_rules, :group_rules, :fake_ip_filter, :custom_rule_providers, :url_test
+              :direct_rules, :group_rules, :fake_ip_filter, :hidden_groups, :custom_rule_providers, :url_test
 
   def initialize(values)
     @values = values.transform_keys(&:to_s)
@@ -489,6 +499,7 @@ class TemplateContext
     @direct_rules = normalize_quick_rules(@values['direct_rules'], 'direct_rules', 'DIRECT')
     @group_rules = normalize_rule_groups(@values['group_rules'])
     @fake_ip_filter = normalize_string_array(optional_value('fake_ip_filter', 'fake-ip-filter'), 'fake_ip_filter')
+    @hidden_groups = normalize_hidden_groups(optional_value('hidden_groups', 'hidden-groups'))
     @custom_rule_providers = normalize_hash_array(@values['custom_rule_providers'], 'custom_rule_providers') + @quick_rule_providers
     configured_url_test = @values['url_test']
     unless configured_url_test.nil? || configured_url_test.is_a?(Hash)
@@ -685,11 +696,18 @@ class TemplateContext
         auto = available_name("#{name}_auto", occupied)
         occupied[auto] = true
         @subscription_selectors << name
-        groups << url_test.slice('url', 'interval', 'tolerance', 'lazy').merge(
+        auto_group = url_test.slice('url', 'interval', 'tolerance', 'lazy').merge(
           'name' => auto, 'type' => 'url-test', 'hidden' => true, 'use' => sources, 'empty-fallback' => 'REJECT'
         )
         group = { 'name' => name, 'type' => 'select', 'proxies' => [auto], 'default-selected' => auto, 'empty-fallback' => 'REJECT' }
-        groups << group
+        insert_at = groups.index { |entry| entry['name'] == 'ai' }
+        if insert_at
+          groups.insert(insert_at, group)
+          groups << auto_group
+        else
+          groups << auto_group
+          groups << group
+        end
         routing_groups.each do |target|
           target['proxies'] = (Array(target['proxies']) + [name]).uniq
         end
@@ -708,6 +726,25 @@ class TemplateContext
   rescue ArgumentError => e
     warn e.message
     exit 1
+  end
+
+  def configure_hidden_groups(output)
+    return output if hidden_groups.empty?
+
+    config = Psych.safe_load(output, permitted_classes: [], aliases: true)
+    groups = config['proxy-groups']
+    return output unless groups.is_a?(Array)
+
+    hidden_set = hidden_groups.to_h { |name| [name, true] }
+    changed = false
+    groups.each do |group|
+      next unless group.is_a?(Hash) && hidden_set[group['name']]
+      next if group['hidden'] == true
+
+      group['hidden'] = true
+      changed = true
+    end
+    changed ? Psych.dump(config) : output
   end
 
   # A logical subscription can have multiple physical providers. Expand explicit
@@ -1036,6 +1073,17 @@ class TemplateContext
     end
   end
 
+  def normalize_hidden_groups(value)
+    names = normalize_string_array(value, 'hidden_groups')
+    names.each do |name|
+      if name.strip.empty? || name.match?(/[\r\n\0]/)
+        warn 'hidden_groups contains an invalid group name'
+        exit 1
+      end
+    end
+    names.uniq
+  end
+
   def normalize_string_array(value, key)
     case value
     when nil
@@ -1275,6 +1323,7 @@ output = ERB.new(template, trim_mode: '-').result(context.get_binding)
 output = append_fake_ip_filter(output, context.fake_ip_filter)
 output = context.configure_group_providers(output)
 output = context.configure_failover(output)
+output = context.configure_hidden_groups(output)
 output = apply_config_overrides(output, values['config_overrides'])
 output = context.expand_provider_uses(output)
 

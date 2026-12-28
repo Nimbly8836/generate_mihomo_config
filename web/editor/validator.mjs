@@ -24,7 +24,7 @@ const BUILTIN_RULE_PROVIDER_NAMES = new Set([
 
 const VALUES_TOP_KEYS = new Set([
   'port', 'web_port', 'tun_device', 'dns_mode', 'dns_split_cn_foreign', 'ipv6', 'ai_ipv4_only',
-  'group_mode', 'group-mode', 'web_secret', 'external_ui', 'external-ui',
+  'group_mode', 'group-mode', 'hidden_groups', 'hidden-groups', 'web_secret', 'external_ui', 'external-ui',
   'external_ui_url', 'external-ui-url', 'proxy_providers', 'group_providers',
   'local_proxies', 'local_proxy_groups', 'failover', 'wireguard',
   'proxy_rules', 'direct_rules', 'group_rules', 'local_rules',

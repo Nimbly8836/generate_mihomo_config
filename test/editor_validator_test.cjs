@@ -42,6 +42,7 @@ test('top-level values.yaml typos, misplaced Mihomo keys, and duplicate keys are
   }
   assert.deepEqual(validateValuesYaml('ipv6: true\n', mihomoSchema), []);
   assert.deepEqual(validateValuesYaml('ipv6: false\n', mihomoSchema), []);
+  assert.deepEqual(validateValuesYaml('hidden_groups:\n  - download\n  - adult\n', mihomoSchema), []);
   const badIpv6 = validateValuesYaml('ipv6: yes\n', mihomoSchema);
   assert.ok(badIpv6.some(d => d.line === 1 && d.severity === 'error' && /true 或 false/.test(d.message)));
 });

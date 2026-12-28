@@ -540,25 +540,9 @@ proxies:
 <% region_groups = %w[hk jp tw sg us kr eu others] -%>
 <% built_in_groups = %w[default proxy my_proxy ad_block webrtc all_nodes all_nodes_auto final domestic other] + simple_groups + detailed_groups.keys + region_groups -%>
 proxy-groups:
-  # 全局入口；保留 default 名称兼容已有配置。
-  - name: default
-    type: select
-    proxies:
-      - proxy
-      - ai
-      - game
-      - media
-      - chat
-      - dev
-      - cloud
-      - download
-      - adult
-      - china
-      - all_nodes
-      - DIRECT
-<% local_proxy_group_names_for(*built_in_groups).each do |name| -%>
-      - <%= yaml_scalar(name) %>
-<% end -%>
+  # ========================
+  # 1. 核心出口（最上方，打开面板直接操作）
+  # ========================
 
   # 主代理组。
   - name: proxy
@@ -590,43 +574,26 @@ proxy-groups:
       - <%= yaml_scalar(name) %>
 <% end -%>
 <% end -%>
-
-  - name: ad_block
-    type: select
-    proxies:
-      - REJECT
-      - REJECT-DROP
-      - PASS
-      - DIRECT
-
-  # WebRTC STUN/TURN 控制：默认 PASS 放行（不影响语音通话/联机）；需严格防真实 IP 泄露时可切为 REJECT-DROP / REJECT。
-  - name: webrtc
-    type: select
-    proxies:
-      - PASS
-      - REJECT-DROP
-      - REJECT
-      - DIRECT
 <% unless local_proxy_groups.empty? -%>
 
   # 用户自定义策略组。
 <%= render_list(local_proxy_groups, indent: 2) -%>
 <% end -%>
-
 <% unless wireguard.groups.empty? -%>
+
   # 内网 WG 专用组；final 可手动选择，但普通出口默认不走 WG。
 <%= render_list(wireguard.groups, indent: 2) -%>
 <% end -%>
 
-  # 简单模式入口；详细模式同样保留，作为详细服务组的父级。
-<% simple_groups.each do |name| -%>
-  - name: <%= name %>
+  # ========================
+  # 2. AI 与业务分区（父组紧跟高频子组，冷门同类合并回父组）
+  # ========================
+<% TemplateContext::BUSINESS_GROUP_SECTIONS.each do |parent_name, child_names| -%>
+
+  - name: <%= parent_name %>
     type: select
     proxies:
-<% if name == 'china' -%>
-      - DIRECT
-      - proxy
-<% elsif name == 'ai' -%>
+<% if parent_name == 'ai' -%>
       - proxy
       - my_proxy
 <% else -%>
@@ -640,47 +607,72 @@ proxy-groups:
       - kr
       - eu
       - others
-<% unless name == 'china' -%>
       - DIRECT
-<% end -%>
 <% local_proxy_group_names_for(*built_in_groups).each do |custom_name| -%>
       - <%= yaml_scalar(custom_name) %>
 <% end -%>
-<% end -%>
+<% child_names.each do |child_name| -%>
+<% next unless group_mode == 'detailed' || TemplateContext::ALWAYS_SERVICE_GROUP_NAMES.include?(child_name) -%>
+<% child_parent = detailed_groups.fetch(child_name) -%>
 
-  # Apple、系统下载更新和 Bahamut 在两种模式中都可独立选择。
-<% detailed_groups.each do |name, parent| -%>
-<% next unless group_mode == 'detailed' || TemplateContext::ALWAYS_SERVICE_GROUP_NAMES.include?(name) -%>
-  - name: <%= name %>
+  - name: <%= child_name %>
     type: select
     proxies:
-<% ([parent] + (parent == 'ai' ? %w[my_proxy] : []) + %w[proxy hk jp tw sg us kr eu others DIRECT]).uniq.each do |choice| -%>
+<% ([child_parent] + (child_parent == 'ai' ? %w[my_proxy] : []) + %w[proxy hk jp tw sg us kr eu others DIRECT]).uniq.each do |choice| -%>
       - <%= choice %>
 <% end -%>
 <% local_proxy_group_names_for(*built_in_groups).each do |custom_name| -%>
       - <%= yaml_scalar(custom_name) %>
 <% end -%>
 <% end -%>
+<% end -%>
 
-  # 最终兜底选父组；自动测速选项留在各自父组内，排除循环引用。
+  # ========================
+  # 3. 直连、拦截与兜底
+  # ========================
+
+  - name: china
+    type: select
+    proxies:
+      - DIRECT
+      - proxy
+      - hk
+      - jp
+      - tw
+      - sg
+      - us
+      - kr
+      - eu
+      - others
+<% local_proxy_group_names_for(*built_in_groups).each do |custom_name| -%>
+      - <%= yaml_scalar(custom_name) %>
+<% end -%>
+
+  - name: ad_block
+    type: select
+    proxies:
+      - REJECT
+      - REJECT-DROP
+      - PASS
+      - DIRECT
+
+  # 最终兜底：默认 DIRECT 减少未收录/内网流量误走代理，也可独立切为 proxy 或任意分组。
   - name: final
     type: select
     proxies:
-      - proxy
       - DIRECT
+      - proxy
 <% final_service_groups = group_mode == 'detailed' ? detailed_groups.keys : TemplateContext::ALWAYS_SERVICE_GROUP_NAMES -%>
-<% (%w[default all_nodes my_proxy domestic ad_block webrtc] + simple_groups + final_service_groups + region_groups + wireguard.groups.map { |group| group.fetch('name') }).uniq.each do |name| -%>
+<% (%w[all_nodes my_proxy ad_block webrtc default domestic] + simple_groups + final_service_groups + region_groups + wireguard.groups.map { |group| group.fetch('name') }).uniq.each do |name| -%>
       - <%= yaml_scalar(name) %>
 <% end -%>
 <% local_proxy_group_names_for('final').each do |name| -%>
       - <%= yaml_scalar(name) %>
 <% end -%>
 
-  # 旧名称兼容组。
-  - name: domestic
-    type: select
-    proxies:
-      - china
+  # ========================
+  # 4. 节点池与地区组（底部，平时走自动测速，按需手动选单节点）
+  # ========================
 
   # 所有订阅节点及手写节点入口，保留手动选择。
   - name: all_nodes
@@ -802,6 +794,87 @@ proxy-groups:
     filter: *others_filter
     exclude-filter: *others_exclude_filter
 
+  # ========================
+  # 5. 默认隐藏的低频与历史兼容组（不占面板空间，规则与兼容不受影响）
+  # ========================
+
+  # Apple 系统更新下载：默认走 china 直连，平时无需手动操作。
+  - name: apple_download
+    type: select
+    hidden: true
+    proxies:
+      - china
+      - proxy
+      - hk
+      - jp
+      - tw
+      - sg
+      - us
+      - kr
+      - eu
+      - others
+      - DIRECT
+<% local_proxy_group_names_for(*built_in_groups).each do |custom_name| -%>
+      - <%= yaml_scalar(custom_name) %>
+<% end -%>
+
+  # WebRTC STUN/TURN 控制：默认 PASS 放行（不影响语音通话/联机）；需严格防真实 IP 泄露时可切为 REJECT-DROP / REJECT。
+  - name: webrtc
+    type: select
+    hidden: true
+    proxies:
+      - PASS
+      - REJECT-DROP
+      - REJECT
+      - DIRECT
+
+  # 全局入口历史兼容组。
+  - name: default
+    type: select
+    hidden: true
+    proxies:
+      - proxy
+      - ai
+      - media
+      - chat
+      - dev
+      - game
+      - cloud
+      - download
+      - adult
+      - china
+      - all_nodes
+      - DIRECT
+<% local_proxy_group_names_for(*built_in_groups).each do |name| -%>
+      - <%= yaml_scalar(name) %>
+<% end -%>
+
+  # 旧名称兼容组。
+  - name: domestic
+    type: select
+    hidden: true
+    proxies:
+      - china
+
+  # 历史兼容分组。
+  - name: other
+    type: select
+    hidden: true
+    proxies:
+      - proxy
+      - hk
+      - jp
+      - tw
+      - sg
+      - us
+      - kr
+      - eu
+      - others
+      - DIRECT
+<% local_proxy_group_names_for(*built_in_groups).each do |custom_name| -%>
+      - <%= yaml_scalar(custom_name) %>
+<% end -%>
+
 
 # ========================
 # 规则
@@ -862,7 +935,7 @@ rules:
   - RULE-SET,openai_domain,<%= route.call('ai', 'openai') %>
   - RULE-SET,claude_domain,<%= route.call('ai', 'claude') %>
   - RULE-SET,gemini_domain,<%= route.call('ai', 'gemini') %>
-  - RULE-SET,copilot_domain,<%= route.call('ai', 'copilot') %>
+  - RULE-SET,copilot_domain,ai
   - DOMAIN-SUFFIX,chatgpt.com,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,oaistatic.com,<%= route.call('ai', 'openai') %>
   - DOMAIN-SUFFIX,oaiusercontent.com,<%= route.call('ai', 'openai') %>
@@ -925,13 +998,13 @@ rules:
   - DOMAIN,antigravity-pa.googleapis.com,<%= route.call('ai', 'gemini') %>
   - DOMAIN,antigravity.googleapis.com,<%= route.call('ai', 'gemini') %>
   - DOMAIN-SUFFIX,antigravity.google,<%= route.call('ai', 'gemini') %>
-  - DOMAIN-SUFFIX,copilot.microsoft.com,<%= route.call('ai', 'copilot') %>
-  - DOMAIN-SUFFIX,copilot.com,<%= route.call('ai', 'copilot') %>
-  - DOMAIN-SUFFIX,copilot.cloud.microsoft,<%= route.call('ai', 'copilot') %>
-  - DOMAIN-SUFFIX,githubcopilot.com,<%= route.call('ai', 'copilot') %>
-  - DOMAIN-SUFFIX,copilot.github.com,<%= route.call('ai', 'copilot') %>
-  - DOMAIN-SUFFIX,models.github.ai,<%= route.call('ai', 'copilot') %>
-  - DOMAIN-SUFFIX,models.inference.ai.azure.com,<%= route.call('ai', 'copilot') %>
+  - DOMAIN-SUFFIX,copilot.microsoft.com,ai
+  - DOMAIN-SUFFIX,copilot.com,ai
+  - DOMAIN-SUFFIX,copilot.cloud.microsoft,ai
+  - DOMAIN-SUFFIX,githubcopilot.com,ai
+  - DOMAIN-SUFFIX,copilot.github.com,ai
+  - DOMAIN-SUFFIX,models.github.ai,ai
+  - DOMAIN-SUFFIX,models.inference.ai.azure.com,ai
 
   # 其他主流海外 AI 平台、编程 Agent、云端 AI API 与多模态服务。
 <% TemplateContext::AI_EXTRA_RULESET_NAMES.each do |name| -%>
@@ -945,46 +1018,46 @@ rules:
 
   # Steam 国内子集先于平台总集，避免国内下载被 game/steam 抢先代理。
   - RULE-SET,steam_cn_domain,china
-  # Game
+  # Game（高频 Steam 在 detailed 独立分组，其余游戏平台合并归入 game）
   - RULE-SET,steam_domain,<%= route.call('game', 'steam') %>
-  - RULE-SET,epic_domain,<%= route.call('game', 'epic') %>
-  - RULE-SET,blizzard_domain,<%= route.call('game', 'blizzard') %>
-  - RULE-SET,ps_domain,<%= route.call('game', 'ps') %>
-  - RULE-SET,xbox_domain,<%= route.call('game', 'xbox') %>
-  - RULE-SET,nintendo_domain,<%= route.call('game', 'nintendo') %>
+  - RULE-SET,epic_domain,game
+  - RULE-SET,blizzard_domain,game
+  - RULE-SET,ps_domain,game
+  - RULE-SET,xbox_domain,game
+  - RULE-SET,nintendo_domain,game
   - RULE-SET,games_domain,game
 
-  # Media
+  # Media（高频 YouTube / Netflix / TikTok 在 detailed 独立分组，其余流媒体合并归入 media）
   - RULE-SET,youtube_domain,<%= route.call('media', 'youtube') %>
   - RULE-SET,netflix_domain,<%= route.call('media', 'netflix') %>
-  - RULE-SET,disney_domain,<%= route.call('media', 'disney') %>
-  - RULE-SET,prime_domain,<%= route.call('media', 'prime') %>
-  - RULE-SET,hbo_domain,<%= route.call('media', 'hbo') %>
-  - RULE-SET,twitch_domain,<%= route.call('media', 'twitch') %>
-  - RULE-SET,spotify_domain,<%= route.call('media', 'spotify') %>
+  - RULE-SET,disney_domain,media
+  - RULE-SET,prime_domain,media
+  - RULE-SET,hbo_domain,media
+  - RULE-SET,twitch_domain,media
+  - RULE-SET,spotify_domain,media
   - RULE-SET,tiktok_domain,<%= route.call('media', 'tiktok') %>
   # B 站国内走 china、国际站走 media；巴哈使用独立的台湾出口组。
   - RULE-SET,bilibili_domain,china
   - RULE-SET,biliintl_domain,media
   - RULE-SET,bahamut_domain,bahamut
 
-  # Chat
+  # Chat（高频 Telegram 在 detailed 独立分组，其余社交通讯合并归入 chat）
   - RULE-SET,telegram_domain,<%= route.call('chat', 'telegram') %>
   - DOMAIN-SUFFIX,telegram.org,<%= route.call('chat', 'telegram') %>
   - DOMAIN-SUFFIX,telegram.me,<%= route.call('chat', 'telegram') %>
   - DOMAIN-SUFFIX,t.me,<%= route.call('chat', 'telegram') %>
   - DOMAIN-SUFFIX,telegra.ph,<%= route.call('chat', 'telegram') %>
-  - RULE-SET,discord_domain,<%= route.call('chat', 'discord') %>
-  - RULE-SET,whatsapp_domain,<%= route.call('chat', 'whatsapp') %>
-  - RULE-SET,twitter_domain,<%= route.call('chat', 'x') %>
+  - RULE-SET,discord_domain,chat
+  - RULE-SET,whatsapp_domain,chat
+  - RULE-SET,twitter_domain,chat
   - RULE-SET,facebook_domain,chat
   - RULE-SET,instagram_domain,chat
   - RULE-SET,reddit_domain,chat
 
   # Dev and cloud：专用服务先于厂商大集合。
   - RULE-SET,github_domain,<%= route.call('dev', 'github') %>
-  - RULE-SET,gitlab_domain,<%= route.call('dev', 'gitlab') %>
-  - RULE-SET,docker_domain,<%= route.call('dev', 'docker') %>
+  - RULE-SET,gitlab_domain,dev
+  - RULE-SET,docker_domain,dev
   # Google 域名归类到 AI（置于 YouTube 等专用规则之后，避免抢占视频流量；detailed 模式走 google 子组，父级为 ai）。
 <% if google_ipv6_reject_rule -%>
   # Google IPv6 规则层硬拦截：与 ai_ipv4_only 联动，置于 YouTube 之后以免影响视频分流。
@@ -1000,8 +1073,8 @@ rules:
   # 微软与必应国内子集先于全球集合直连，避免 Windows 更新、微软国内 CDN 与国内必应绕代理。
   - RULE-SET,microsoft_cn_domain,china
   - RULE-SET,bing_cn_domain,china
-  - RULE-SET,onedrive_domain,<%= route.call('cloud', 'onedrive') %>
-  - RULE-SET,microsoft_domain,<%= route.call('cloud', 'microsoft') %>
+  - RULE-SET,onedrive_domain,cloud
+  - RULE-SET,microsoft_domain,cloud
   # 开发者生态综合兜底（置于 Google/Apple/Microsoft 之后，避免抢占上述厂商规则）。
   - RULE-SET,dev_domain,dev
   - RULE-SET,ehentai_domain,adult
@@ -1011,7 +1084,7 @@ rules:
   - RULE-SET,google_ip,<%= route.call('ai', 'google') %>,no-resolve
   - RULE-SET,netflix_ip,<%= route.call('media', 'netflix') %>,no-resolve
   - RULE-SET,telegram_ip,<%= route.call('chat', 'telegram') %>,no-resolve
-  - RULE-SET,twitter_ip,<%= route.call('chat', 'x') %>,no-resolve
+  - RULE-SET,twitter_ip,chat,no-resolve
   - RULE-SET,facebook_ip,chat,no-resolve
 
   # 国内、国外与最终兜底。

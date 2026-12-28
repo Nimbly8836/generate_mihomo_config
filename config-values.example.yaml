@@ -16,8 +16,18 @@ ipv6: false
 ai_ipv4_only: false
 web_secret: change-me-before-use
 
-# simple 或 detailed
+# simple 或 detailed（detailed 仅拆出高频子组，冷门同类归入父组）
 group_mode: simple
+
+# 可选：在客户端面板中额外隐藏的策略组（仅加 hidden: true，不影响规则匹配与代理引用）。
+# 默认已自动隐藏 *_auto 测速子组及 apple_download / webrtc / default / domestic / other。
+hidden_groups: []
+# hidden_groups:
+#   - download
+#   - adult
+#   - bahamut
+#   - kr
+#   - eu
 
 # 最终 Mihomo 配置覆盖：块递归合并，列表整体替换，优先级最高。
 # 这些配置块及块内的显式字段会按填写顺序显示在生成文件的最前面。

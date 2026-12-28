@@ -70,6 +70,13 @@ class FailoverConfig
     common = check.reject { |key, _| key == 'enable' }.merge(
       'type' => 'fallback', 'max-failed-times' => 2, 'empty-fallback' => 'REJECT'
     )
+    failover_group = common.merge('name' => 'failover', 'proxies' => %w[failover_primary failover_backup])
+    insert_at = groups.index { |entry| entry['name'] == 'ai' }
+    if insert_at
+      groups.insert(insert_at, failover_group)
+    else
+      groups << failover_group
+    end
     groups << common.merge('name' => 'failover_primary', 'hidden' => true, 'use' => primary,
                            'exclude-type' => NON_PROXY_TYPES.join('|'))
     pool = common.merge('name' => 'failover_backup', 'hidden' => true,
@@ -77,7 +84,6 @@ class FailoverConfig
     pool['use'] = backup unless backup.empty?
     pool['proxies'] = nodes unless nodes.empty?
     groups << pool
-    groups << common.merge('name' => 'failover', 'proxies' => %w[failover_primary failover_backup])
     # Do not change the selected default or contaminate region-only/my_proxy groups.
     %w[default proxy final].each do |name|
       group = groups.find { |entry| entry['name'] == name }

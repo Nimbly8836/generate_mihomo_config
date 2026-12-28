@@ -146,7 +146,7 @@ class GenerateMihomoConfigTest < Minitest::Test
         assert_equal 300, config['provider_defaults']['health-check']['interval']
         %w[default proxy final].each { |name| assert_includes proxy_group(config, name)['proxies'], 'failover' }
         assert_equal 'all_nodes', proxy_group(config, 'proxy')['proxies'].first
-        assert_equal 'proxy', proxy_group(config, 'final')['proxies'].first
+        assert_equal 'DIRECT', proxy_group(config, 'final')['proxies'].first
         %w[my_proxy hk hk_auto all_nodes].each { |name| refute_includes Array(proxy_group(config, name)['proxies']), 'failover' }
         assert_mihomo_valid(path) if mihomo_available?
       end
@@ -370,9 +370,8 @@ class GenerateMihomoConfigTest < Minitest::Test
       [[], [handwritten_proxy]].each do |local_proxies|
         values = provider_present_values.merge('group_mode' => mode, 'local_proxies' => local_proxies)
         with_generated_config(values) do |config, _output_path|
-          group_names = config.fetch('proxy-groups').map { |group| group.fetch('name') }
-          expected = %w[hk jp tw sg us kr eu others].flat_map { |name| [name, "#{name}_auto"] }
-          assert_equal expected, group_names.last(expected.length)
+          visible_names = config.fetch('proxy-groups').reject { |g| g['hidden'] == true }.map { |g| g.fetch('name') }
+          assert_equal %w[hk jp tw sg us kr eu others], visible_names.last(REGION_GROUP_NAMES.length)
           assert_equal %w[all_nodes_auto my_proxy], proxy_group(config, 'all_nodes').fetch('proxies')
 
           REGION_GROUP_NAMES.each do |name|
@@ -468,10 +467,10 @@ class GenerateMihomoConfigTest < Minitest::Test
     expected_region_tail = %w[hk jp tw sg us kr eu others].flat_map { |name| [name, "#{name}_auto"] }
 
     with_generated_config(values) do |config, _output_path|
-      group_names = config.fetch('proxy-groups').map { |group| group.fetch('name') }
+      visible_names = config.fetch('proxy-groups').reject { |g| g['hidden'] == true }.map { |g| g.fetch('name') }
 
-      assert_operator group_names.index('custom_primary'), :<, group_names.index('ai')
-      assert_equal expected_region_tail, group_names.last(expected_region_tail.length)
+      assert_operator visible_names.index('custom_primary'), :<, visible_names.index('ai')
+      assert_equal %w[hk jp tw sg us kr eu others], visible_names.last(REGION_GROUP_NAMES.length)
     end
   end
 
@@ -510,8 +509,8 @@ class GenerateMihomoConfigTest < Minitest::Test
       end
 
       custom_group_names.each do |name|
-        assert_equal %w[default proxy] + ROUTING_GROUP_NAMES.drop(1),
-                     directly_referencing_groups(config, name), name
+        assert_equal (%w[default proxy] + ROUTING_GROUP_NAMES.drop(1)).sort,
+                     directly_referencing_groups(config, name).sort, name
       end
     end
   end
@@ -834,9 +833,8 @@ class GenerateMihomoConfigTest < Minitest::Test
 
   def test_new_subscription_groups_are_options_in_all_routing_groups_only
     names = %w[vps_1 vps_2 vps_wg]
-    detailed_names = %w[openai claude gemini copilot steam epic blizzard ps xbox nintendo
-                        youtube netflix disney prime hbo twitch spotify tiktok telegram discord whatsapp x
-                        github gitlab docker google apple microsoft onedrive]
+    detailed_names = %w[openai claude gemini google youtube netflix tiktok bahamut
+                        telegram github steam apple apple_download]
     values = provider_present_values.merge(
       'proxy_providers' => names.map { |name| { 'name' => name, 'url' => "https://example.com/#{name}.yaml" } },
       'local_proxy_groups' => [{ 'name' => 'custom_parent', 'type' => 'select', 'proxies' => ['proxy'] }],
@@ -966,11 +964,15 @@ class GenerateMihomoConfigTest < Minitest::Test
       with_generated_config(empty_provider_values([]).merge('group_mode' => mode)) do |config, path|
         groups = config.fetch('proxy-groups').to_h { |group| [group.fetch('name'), group] }
         choices = groups.fetch('final').fetch('proxies')
-        assert_equal 'proxy', choices.first
-        %w[DIRECT default all_nodes my_proxy domestic ai game media chat dev cloud download adult china other apple
+        assert_equal 'DIRECT', choices.first
+        assert_equal 'proxy', choices[1]
+        %w[DIRECT proxy default all_nodes my_proxy domestic ai game media chat dev cloud download adult china other apple
            hk jp tw sg us kr eu others].each { |name| assert_includes choices, name, mode }
         if mode == 'detailed'
-          %w[openai claude steam netflix telegram github google onedrive].each { |name| assert_includes choices, name }
+          %w[openai claude gemini google youtube netflix tiktok telegram github steam].each { |name| assert_includes choices, name }
+          %w[copilot epic blizzard ps xbox nintendo disney prime hbo twitch spotify discord whatsapp x gitlab docker microsoft onedrive].each do |merged|
+            refute groups.key?(merged), "merged group #{merged} should not be generated"
+          end
         else
           %w[openai steam netflix google].each { |name| refute_includes choices, name }
         end
@@ -1170,18 +1172,15 @@ class GenerateMihomoConfigTest < Minitest::Test
                    end
           assert_includes targets, target, rule
         end
-        ai_policy = mode == 'simple' ? 'ai' : 'copilot'
-        onedrive_policy = mode == 'simple' ? 'cloud' : 'onedrive'
-        microsoft_policy = mode == 'simple' ? 'cloud' : 'microsoft'
-        assert_operator rules.index("RULE-SET,copilot_domain,#{ai_policy}"), :<, rules.index('RULE-SET,ai_domain,ai')
-        assert_operator rules.index("RULE-SET,onedrive_domain,#{onedrive_policy}"), :<,
-                        rules.index("RULE-SET,microsoft_domain,#{microsoft_policy}")
+        assert_operator rules.index('RULE-SET,copilot_domain,ai'), :<, rules.index('RULE-SET,ai_domain,ai')
+        assert_operator rules.index('RULE-SET,onedrive_domain,cloud'), :<,
+                        rules.index('RULE-SET,microsoft_domain,cloud')
         { 'google' => 'ai', 'netflix' => 'media', 'telegram' => 'chat',
           'twitter' => 'chat' }.each do |service, parent|
-          policy = if mode == 'simple'
+          policy = if mode == 'simple' || service == 'twitter'
                      parent
                    else
-                     (service == 'twitter' ? 'x' : service)
+                     service
                    end
           ip_rule = "RULE-SET,#{service}_ip,#{policy},no-resolve"
           assert_operator rules.index("RULE-SET,#{service}_domain,#{policy}"), :<, rules.index(ip_rule)
@@ -1396,7 +1395,7 @@ class GenerateMihomoConfigTest < Minitest::Test
         assert_includes ai_proxies, 'my_proxy'
         assert_equal 'proxy', ai_proxies.first
         if mode == 'detailed'
-          %w[openai claude gemini copilot google].each do |child|
+          %w[openai claude gemini google].each do |child|
             child_proxies = proxy_group(config, child).fetch('proxies')
             assert_equal 'ai', child_proxies.first, child
             assert_includes child_proxies, 'my_proxy', child
@@ -1453,7 +1452,6 @@ class GenerateMihomoConfigTest < Minitest::Test
         openai_policy = mode == 'simple' ? 'ai' : 'openai'
         gemini_policy = mode == 'simple' ? 'ai' : 'gemini'
         claude_policy = mode == 'simple' ? 'ai' : 'claude'
-        copilot_policy = mode == 'simple' ? 'ai' : 'copilot'
         google_domain_idx = rules.index("RULE-SET,google_domain,#{mode == 'simple' ? 'ai' : 'google'}")
         webrtc_udp_idx = rules.index('AND,((NETWORK,UDP),(DST-PORT,3478/5349/5350/19302)),webrtc')
 
@@ -1484,8 +1482,8 @@ class GenerateMihomoConfigTest < Minitest::Test
           "DOMAIN-SUFFIX,proactivebackend-pa.googleapis.com,#{gemini_policy}",
           "DOMAIN-SUFFIX,claude.com,#{claude_policy}",
           "DOMAIN-SUFFIX,clau.de,#{claude_policy}",
-          "DOMAIN-SUFFIX,copilot.com,#{copilot_policy}",
-          "DOMAIN-SUFFIX,copilot.cloud.microsoft,#{copilot_policy}",
+          'DOMAIN-SUFFIX,copilot.com,ai',
+          'DOMAIN-SUFFIX,copilot.cloud.microsoft,ai',
           'RULE-SET,jetbrains_ai_domain,ai',
           'RULE-SET,elevenlabs_domain,ai',
           'DOMAIN-REGEX,^bedrock(-runtime|-agent|-agent-runtime)?\.[a-z0-9-]+\.amazonaws\.com$,ai',
@@ -1502,12 +1500,10 @@ class GenerateMihomoConfigTest < Minitest::Test
           assert_operator idx, :<, rules.index('RULE-SET,ai_domain,ai'), "#{rule} must precede ai_domain"
         end
 
-        microsoft_policy = mode == 'simple' ? 'cloud' : 'microsoft'
-        onedrive_policy = mode == 'simple' ? 'cloud' : 'onedrive'
         ms_cn_idx = rules.index('RULE-SET,microsoft_cn_domain,china')
         bing_cn_idx = rules.index('RULE-SET,bing_cn_domain,china')
-        onedrive_idx = rules.index("RULE-SET,onedrive_domain,#{onedrive_policy}")
-        ms_idx = rules.index("RULE-SET,microsoft_domain,#{microsoft_policy}")
+        onedrive_idx = rules.index('RULE-SET,onedrive_domain,cloud')
+        ms_idx = rules.index('RULE-SET,microsoft_domain,cloud')
         dev_idx = rules.index('RULE-SET,dev_domain,dev')
         ehentai_idx = rules.index('RULE-SET,ehentai_domain,adult')
         porn_idx = rules.index('RULE-SET,porn_domain,adult')
@@ -1520,6 +1516,74 @@ class GenerateMihomoConfigTest < Minitest::Test
         assert_operator ehentai_idx, :<, porn_idx
 
         assert_mihomo_valid(output_path) if mihomo_available?
+      end
+    end
+  end
+
+  def test_group_display_order_default_hidden_groups_and_custom_hidden_groups
+    expected_visible_simple = %w[
+      proxy my_proxy
+      ai media bahamut chat dev game cloud apple download adult
+      china ad_block final
+      all_nodes hk jp tw sg us kr eu others
+    ]
+    expected_visible_detailed = %w[
+      proxy my_proxy
+      ai openai claude gemini google
+      media youtube netflix tiktok bahamut
+      chat telegram
+      dev github
+      game steam
+      cloud apple
+      download adult
+      china ad_block final
+      all_nodes hk jp tw sg us kr eu others
+    ]
+    default_hidden = %w[apple_download webrtc default domestic other]
+
+    { 'simple' => expected_visible_simple, 'detailed' => expected_visible_detailed }.each do |mode, expected_visible|
+      with_generated_config(empty_provider_values([]).merge('group_mode' => mode)) do |config, path|
+        groups = config.fetch('proxy-groups')
+        visible_names = groups.reject { |g| g['hidden'] == true }.map { |g| g.fetch('name') }
+        assert_equal expected_visible, visible_names, mode
+        default_hidden.each do |name|
+          assert_equal true, proxy_group(config, name)['hidden'], "#{name} should be hidden by default"
+        end
+        assert_mihomo_valid(path) if mihomo_available?
+      end
+    end
+
+    # Custom group_providers & failover appear in the top core exit section before ai,
+    # and hidden_groups hides arbitrary built-in or custom groups cleanly.
+    values = provider_present_values.merge(
+      'group_mode' => 'detailed',
+      'proxy_providers' => [
+        { 'name' => 'vps_bv', 'url' => 'https://example.com/bv.yaml' },
+        { 'name' => 'vps_cc', 'url' => 'https://example.com/cc.yaml' }
+      ],
+      'group_providers' => { 'vps_bv' => ['vps_bv'], 'vps_cc' => ['vps_cc'] },
+      'failover' => { 'primary' => ['vps_bv'], 'backup' => ['vps_cc'] },
+      'hidden_groups' => %w[download adult bahamut kr eu vps_cc nonexistent_mode_group]
+    )
+    with_generated_config(values) do |config, path|
+      visible_names = config.fetch('proxy-groups').reject { |g| g['hidden'] == true }.map { |g| g.fetch('name') }
+      assert_equal %w[proxy my_proxy vps_bv failover ai], visible_names.first(5)
+      %w[download adult bahamut kr eu vps_cc].each do |name|
+        assert_equal true, proxy_group(config, name)['hidden'], "#{name} should be hidden by hidden_groups"
+      end
+      assert_mihomo_valid(path) if mihomo_available?
+    end
+
+    # Invalid hidden_groups fails cleanly without overwriting output.
+    ['adult', [123], ['  ']].each do |invalid|
+      Dir.mktmpdir('invalid-hidden-groups') do |dir|
+        input, output = File.join(dir, 'values.yaml'), File.join(dir, 'config.yaml')
+        File.write(input, YAML.dump('hidden_groups' => invalid))
+        File.write(output, 'keep-existing')
+        _stdout, stderr, status = Open3.capture3(RbConfig.ruby, GENERATOR, '-v', input, '-t', TEMPLATE, '-o', output)
+        refute status.success?
+        assert_includes stderr, 'hidden_groups'
+        assert_equal 'keep-existing', File.read(output)
       end
     end
   end

@@ -2060,6 +2060,25 @@ test("suggested built-in groups exactly match generated groups in both modes", a
   }
 });
 
+test("hidden_groups input parses comma and whitespace lists and hides matching groups", async () => {
+  const { element, requests } = page(false, {
+    hidden_groups: "download, adult，bahamut kr\neu download",
+  });
+  await element("#form").onsubmit({ preventDefault() {} });
+  assert.deepEqual(requests[0].values.hidden_groups, [
+    "download",
+    "adult",
+    "bahamut",
+    "kr",
+    "eu",
+  ]);
+  const config = renderConfig(requests[0].values);
+  for (const name of ["download", "adult", "bahamut", "kr", "eu"]) {
+    const group = config["proxy-groups"].find((item) => item.name === name);
+    assert.equal(group.hidden, true, `${name} should be hidden`);
+  }
+});
+
 test("subscription checkbox choices deduplicate names, render safe text and preserve selections", () => {
   const { context, element, fields } = page(false, {
     provider_name: ['main', 'main', '<img src=x>'],

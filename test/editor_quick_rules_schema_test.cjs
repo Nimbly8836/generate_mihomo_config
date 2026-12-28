@@ -27,6 +27,12 @@ test('top-level ipv6 option is a documented opt-in boolean', () => {
   assert.match(schema.properties.ipv6.description, /route-exclude-address/);
 });
 
+test('hidden_groups option is a documented string array', () => {
+  assert.equal(schema.properties.hidden_groups.type, 'array');
+  assert.equal(schema.properties.hidden_groups.items.type, 'string');
+  assert.match(schema.properties.hidden_groups.description, /hidden: true/);
+});
+
 test('DNS splitting is a documented default-on boolean', () => {
   assert.equal(schema.properties.dns_split_cn_foreign.type, 'boolean');
   assert.equal(schema.properties.dns_split_cn_foreign.default, true);

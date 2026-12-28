@@ -669,16 +669,19 @@ bahamut → tw → tw_auto → 台湾订阅节点
 github → dev → proxy → ...
 ```
 
-详细组只是增加控制粒度，不重复维护节点列表。用户可以在详细组中直接选择地区或 `DIRECT` 覆盖父级默认选择。
+详细组只是增加控制粒度，不重复维护节点列表。用户可以在详细组中直接选择地区或 `DIRECT` 覆盖父级默认选择。面板中按“核心出口 → AI 专区 → 业务分区（父组紧跟高频子组）→ 直连/拦截/兜底 → 节点池与地区组”的顺序排布，低频和历史兼容组默认加 `hidden: true`。
 
-详细组包括：
+精简后的详细高频子组包括（其余冷门同类自动归入父组，所有分流规则保留）：
 
-- AI：`openai`、`claude`、`gemini`、`copilot`、`google`（`ai` 及这些 AI 详细子组均包含 `my_proxy` 选项）
-- Game：`steam`、`epic`、`blizzard`、`ps`、`xbox`、`nintendo`
-- Media：`youtube`、`netflix`、`disney`、`prime`、`hbo`、`twitch`、`spotify`、`tiktok`
-- Chat：`telegram`、`discord`、`whatsapp`、`x`
-- Dev：`github`、`gitlab`、`docker`
-- Cloud：`apple`、`microsoft`、`onedrive`（`apple` 在 simple 模式中也保留）
+- AI：`openai`、`claude`、`gemini`、`google`（`ai` 及这些 AI 子组均包含 `my_proxy` 选项；Copilot 等其余 AI 归入 `ai`）
+- Media：`youtube`、`netflix`、`tiktok`、`bahamut`（`bahamut` 在 simple 模式中也保留；Disney+ / Prime / HBO / Twitch / Spotify 归入 `media`）
+- Chat：`telegram`（Discord / WhatsApp / X 等归入 `chat`）
+- Dev：`github`（GitLab / Docker / `category-dev` 归入 `dev`）
+- Game：`steam`（Epic / Blizzard / PS / Xbox / Nintendo 归入 `game`）
+- Cloud：`apple`（simple 模式中也保留；Microsoft / OneDrive 归入 `cloud`）
+
+默认自动隐藏（`hidden: true`）：全部 `*_auto` 测速子组，以及 `apple_download`、`webrtc`、`default`、`domestic`、`other`。
+此外可通过顶层 `hidden_groups`（数组）按需隐藏面板里的任意分组（如 `[download, adult, bahamut, kr, eu]`），不影响规则分流和代理引用。
 
 ### 默认代理出口与升级检查
 
@@ -690,7 +693,7 @@ github → dev → proxy → ...
 
 ### final 独立兜底选择
 
-未匹配规则的流量仍由 `MATCH,final` 处理。`final` 默认选择 `proxy`，但可以独立改选 `DIRECT`、地区组、`all_nodes`、`my_proxy`、`default`、简单分类组或 `apple`；detailed 模式还可选择 `openai`、`netflix` 等已生成的详细服务组，不再仅有 `proxy` / `DIRECT` 两个选项。
+未匹配规则的流量仍由 `MATCH,final` 处理。`final` 默认选择 `DIRECT`（减少未收录或内网流量误走代理），但可以独立改选 `proxy`、地区组、`all_nodes`、`my_proxy`、简单分类组或 `apple`；detailed 模式还可选择 `openai`、`netflix` 等已生成的详细服务组，不再仅有 `proxy` / `DIRECT` 两个选项。
 
 `final` 可选择地区组、`ad_block`、WG 组及新建的订阅分组等出口，不再单列地区、`all_nodes` 和订阅分组的自动测速子组。需要自动选择时，请进入对应父组选择其 `*_auto`。这些子组在配置中保留 `hidden: true`，面板是否隐藏独立卡片取决于客户端。`final` 排除自身以及直接或间接引用它的自定义组，以免形成循环。选择 WG 组不会扩大其 `allowed-ips`，选择 `ad_block` 可能拒绝流量；这些选项不会默认启用。其他组原有的默认出口不变，`china` 仍优先直连且仅保留一个 `DIRECT`。
 
