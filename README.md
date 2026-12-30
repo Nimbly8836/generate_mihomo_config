@@ -16,15 +16,17 @@
   - **加密订阅托管**：配置与源 YAML 在服务端使用 SQLite + 加密落盘，通过 64 位恢复码跨设备同步；模板更新后在「我的订阅」中可一键**全部同步新模板**，原有订阅链接与面板密码不变。
   - 同时保留纯命令行模式（不依赖 SQLite），适合自动化脚本或 CI 渲染。
 
-## 界面预览
-
-| 订阅工作台与 Monaco YAML 编辑器（暗色） | 生成结果高亮预览（亮色） |
-| --- | --- |
-| ![订阅工作台与 Monaco YAML 编辑器](docs/preview-workbench.png) | ![生成结果高亮预览](docs/preview-result.png) |
-
 ## 快速开始
 
-### 方式一：Docker Compose（推荐）
+### 在线直接使用（GitHub Pages · 纯本地运行）
+
+👉 **在线体验地址：<https://nimbly8836.github.io/generate_mihomo_config/>**
+
+- **数据仅保留在你的浏览器本地**：GitHub Pages 版本通过浏览器内 WebAssembly（Ruby WASM）直接运行本仓库同款生成逻辑与模板，**你的订阅链接、节点信息、WireGuard 私钥与生成的配置全程不上传任何服务器**。
+- **支持功能**：完整表单填写、Monaco YAML 编辑器、实时校验、配置生成、高亮预览、复制与下载 `config.yaml`。
+- **说明**：纯静态页面无后端数据库，因此**不提供「发布为固定订阅链接 / 我的订阅」托管功能**；如需把配置托管成固定订阅 URL 供 Mihomo 客户端自动更新，请使用下方 Docker 自托管。
+
+### 方式一：Docker Compose 自托管（推荐，支持加密固定订阅链接）
 
 直接使用预构建镜像启动自托管 Web 服务：
 

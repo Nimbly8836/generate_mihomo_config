@@ -516,6 +516,47 @@ test("collapsing advanced settings preserves submitted values", async () => {
   assert.equal(requests[0].values.custom_rule_providers[0].name, "extra");
 });
 
+test("static GitHub Pages mode runs browser-local generator and hides server-only subscription UI", async () => {
+  let fetched = 0;
+  const generatedInputs = [];
+  const { context, element } = page(
+    false,
+    {},
+    {
+      window: {
+        __MIHOMO_STATIC__: true,
+        location: { href: "https://example.github.io/generate_mihomo_config/" },
+        MihomoStaticGenerator: {
+          warmup() {},
+          async generate(values, onProgress) {
+            generatedInputs.push(values);
+            onProgress?.("生成中…");
+            return { config: "mixed-port: 7890\n", source: "port: 7890\n" };
+          },
+        },
+      },
+      fetch: async () => {
+        fetched++;
+        throw new Error("static mode must not call server APIs");
+      },
+    },
+  );
+  assert.equal(fetched, 0);
+  assert.equal(element("#static-mode-badge").hidden, false);
+  assert.equal(element("#recover-entry").hidden, true);
+  assert.equal(element("#subscriptions-mode").hidden, true);
+  assert.equal(element("#publish").hidden, true);
+  assert.equal(element("#publish-name-field").hidden, true);
+
+  await element("#form").onsubmit({ preventDefault() {} });
+  assert.equal(fetched, 0);
+  assert.equal(generatedInputs.length, 1);
+  assert.equal(element("#result-dialog").open, true);
+  assert.equal(element("#result-config").value, "mixed-port: 7890\n");
+  assert.equal(element("#download").disabled, false);
+  assert.equal(context.document.querySelector("#status").hidden, true);
+});
+
 test("successful generation opens a read-only result dialog", async () => {
   const { context, element } = page(false);
   const config = "# 中文配置\n<script>not markup</script>\n";

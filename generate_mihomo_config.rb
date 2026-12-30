@@ -25,19 +25,23 @@ def usage(parser)
   exit 1
 end
 
-def load_yaml_file(path)
-  Psych.safe_load_file(path, permitted_classes: [], aliases: true) || {}
-rescue Errno::ENOENT
-  warn "File not found: #{path}"
-  exit 1
+def load_yaml_string(yaml_text, source_name = 'values.yaml')
+  Psych.safe_load(yaml_text, permitted_classes: [], aliases: true) || {}
 rescue Psych::SyntaxError => e
   detail = [e.problem, e.context].compact.join(' ').strip
   if e.line && (e.line > 1 || e.column > 1)
-    location = "#{path}:#{e.line}:#{e.column}"
+    location = "#{source_name}:#{e.line}:#{e.column}"
   else
-    location = "#{path}（行号不可靠，通常是同级键的缩进不一致）"
+    location = "#{source_name}（行号不可靠，通常是同级键的缩进不一致）"
   end
   warn "YAML parse error in #{location}: #{detail}"
+  exit 1
+end
+
+def load_yaml_file(path)
+  load_yaml_string(File.read(path), path)
+rescue Errno::ENOENT
+  warn "File not found: #{path}"
   exit 1
 end
 
@@ -1286,50 +1290,55 @@ class TemplateContext
   end
 end
 
-options = {
-  template: DEFAULT_TEMPLATE,
-  output: DEFAULT_OUTPUT
-}
-
-parser = OptionParser.new do |opts|
-  opts.banner = 'Usage: ruby generate_mihomo_config.rb --values values.yaml [options]'
-
-  opts.on('-v', '--values PATH', 'Input values YAML file') do |path|
-    options[:values] = path
-  end
-
-  opts.on('-t', '--template PATH', "ERB template file (default: #{DEFAULT_TEMPLATE})") do |path|
-    options[:template] = path
-  end
-
-  opts.on('-o', '--output PATH', "Output file (default: #{DEFAULT_OUTPUT})") do |path|
-    options[:output] = path
-  end
-
-  opts.on('-h', '--help', 'Show this help') do
-    puts opts
-    exit 0
-  end
+def render_mihomo_config(raw_values, template_text)
+  values, applied_defaults = apply_defaults(raw_values)
+  context = TemplateContext.new(values)
+  output = ERB.new(template_text, trim_mode: '-').result(context.get_binding)
+  # Text insertion must precede Psych.dump transformations (which use indentless lists).
+  output = append_fake_ip_filter(output, context.fake_ip_filter)
+  output = context.configure_group_providers(output)
+  output = context.configure_failover(output)
+  output = context.configure_hidden_groups(output)
+  output = apply_config_overrides(output, values['config_overrides'])
+  output = context.expand_provider_uses(output)
+  [output, applied_defaults]
 end
 
-parser.parse!(ARGV)
-usage(parser) unless options[:values]
+if __FILE__ == $PROGRAM_NAME
+  options = {
+    template: DEFAULT_TEMPLATE,
+    output: DEFAULT_OUTPUT
+  }
 
-values, applied_defaults = apply_defaults(load_yaml_file(options[:values]))
-template = File.read(options[:template])
-context = TemplateContext.new(values)
-output = ERB.new(template, trim_mode: '-').result(context.get_binding)
-# Text insertion must precede Psych.dump transformations (which use indentless lists).
-output = append_fake_ip_filter(output, context.fake_ip_filter)
-output = context.configure_group_providers(output)
-output = context.configure_failover(output)
-output = context.configure_hidden_groups(output)
-output = apply_config_overrides(output, values['config_overrides'])
-output = context.expand_provider_uses(output)
+  parser = OptionParser.new do |opts|
+    opts.banner = 'Usage: ruby generate_mihomo_config.rb --values values.yaml [options]'
 
-File.write(options[:output], output)
-warn "Using default port=#{applied_defaults['port']}" if applied_defaults.key?('port')
-warn "Using default web_port=#{applied_defaults['web_port']}" if applied_defaults.key?('web_port')
-warn "Using default tun_device=#{applied_defaults['tun_device']}" if applied_defaults.key?('tun_device')
-warn "Generated web_secret UUID: #{applied_defaults['web_secret']}" if applied_defaults.key?('web_secret')
-puts "Generated #{options[:output]} from #{options[:template]}"
+    opts.on('-v', '--values PATH', 'Input values YAML file') do |path|
+      options[:values] = path
+    end
+
+    opts.on('-t', '--template PATH', "ERB template file (default: #{DEFAULT_TEMPLATE})") do |path|
+      options[:template] = path
+    end
+
+    opts.on('-o', '--output PATH', "Output file (default: #{DEFAULT_OUTPUT})") do |path|
+      options[:output] = path
+    end
+
+    opts.on('-h', '--help', 'Show this help') do
+      puts opts
+      exit 0
+    end
+  end
+
+  parser.parse!(ARGV)
+  usage(parser) unless options[:values]
+
+  output, applied_defaults = render_mihomo_config(load_yaml_file(options[:values]), File.read(options[:template]))
+  File.write(options[:output], output)
+  warn "Using default port=#{applied_defaults['port']}" if applied_defaults.key?('port')
+  warn "Using default web_port=#{applied_defaults['web_port']}" if applied_defaults.key?('web_port')
+  warn "Using default tun_device=#{applied_defaults['tun_device']}" if applied_defaults.key?('tun_device')
+  warn "Generated web_secret UUID: #{applied_defaults['web_secret']}" if applied_defaults.key?('web_secret')
+  puts "Generated #{options[:output]} from #{options[:template]}"
+end

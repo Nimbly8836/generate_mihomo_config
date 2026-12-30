@@ -85,6 +85,8 @@
     .mode-switch svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .72; }
     #recover-entry { min-height: 32px; margin-bottom: 6px; padding: 4px 10px; border-color: transparent; background: transparent; color: var(--muted-foreground); font-size: 13px; font-weight: 500; flex-shrink: 0; }
     #recover-entry:hover:not(:disabled) { color: var(--foreground); background: var(--muted); }
+    .static-badge { position: relative; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--muted); color: var(--muted-foreground); font-size: 12px; font-weight: 500; line-height: 1.4; flex-shrink: 0; cursor: default; }
+    .static-badge svg { width: 13px; height: 13px; color: var(--success); flex-shrink: 0; }
     .count-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--muted); border: 1px solid var(--border); color: var(--foreground); font-size: 11px; font-weight: 600; line-height: 1; }
     .mode-switch button.active .count-pill { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
     button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 7px 15px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--foreground); font-size: 13px; font-weight: 500; line-height: 1.5; font-family: inherit; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s, opacity .15s; }
@@ -207,7 +209,7 @@
     .result-preview-wrap.has-monaco #result-config { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
     .result-footer { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; margin-top: 2px; }
     .result-footer #publish-name-field { flex: 1 1 220px; margin: 0; gap: 5px; font-size: 12.5px; color: var(--muted-foreground); }
-    .result-footer .dialog-actions { margin-top: 0; }
+    .result-footer .dialog-actions { margin-top: 0; margin-left: auto; }
     #published { padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
     #published > label { margin: 0; font-size: 12px; color: var(--muted-foreground); }
     .published-inline-row { display: flex; align-items: center; gap: 4px; }
@@ -303,8 +305,9 @@
     @media (hover: hover) {
       [data-tooltip]::after { content: attr(data-tooltip); position: absolute; left: 50%; bottom: calc(100% + 7px); transform: translateX(-50%) translateY(2px); padding: 4px 8px; border-radius: 5px; background: var(--foreground); color: var(--background); font-size: 11px; font-weight: 500; line-height: 1.3; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s ease, transform .12s ease; z-index: 40; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
       [data-tooltip]:hover::after, [data-tooltip]:focus-visible::after { opacity: 1; transform: translateX(-50%) translateY(0); }
-      .titlebar [data-tooltip]::after, .dialog-header [data-tooltip]::after, .preview-bar [data-tooltip]::after, .reference-drag-handle [data-tooltip]::after { bottom: auto; top: calc(100% + 7px); left: auto; right: 0; transform: translateY(-2px); }
+      .titlebar [data-tooltip]::after, .workspace-bar [data-tooltip]::after, .dialog-header [data-tooltip]::after, .preview-bar [data-tooltip]::after, .reference-drag-handle [data-tooltip]::after { bottom: auto; top: calc(100% + 7px); left: auto; right: 0; transform: translateY(-2px); }
       .titlebar [data-tooltip]:hover::after, .titlebar [data-tooltip]:focus-visible::after,
+      .workspace-bar [data-tooltip]:hover::after, .workspace-bar [data-tooltip]:focus-visible::after,
       .dialog-header [data-tooltip]:hover::after, .dialog-header [data-tooltip]:focus-visible::after,
       .preview-bar [data-tooltip]:hover::after, .preview-bar [data-tooltip]:focus-visible::after,
       .reference-drag-handle [data-tooltip]:hover::after, .reference-drag-handle [data-tooltip]:focus-visible::after { transform: translateY(0); }
@@ -405,6 +408,7 @@
       <button type="button" id="subscriptions-mode" role="tab" aria-selected="false" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5 8 2.5l5.5 3L8 8.5l-5.5-3Z"/><path d="M2.5 8.5 8 11.5l5.5-3M2.5 11.5 8 14.5l5.5-3"/></svg>我的订阅<span id="subscriptions-tab-count" class="count-pill" hidden></span></button>
     </div>
     <button type="button" id="recover-entry">恢复订阅</button>
+    <span id="static-mode-badge" class="static-badge" data-tooltip="所有配置均在浏览器本地生成，订阅与密钥绝不上传；如需固定订阅链接托管请用 Docker 自托管" title="所有配置均在浏览器本地生成，订阅与密钥绝不上传；如需固定订阅链接托管请用 Docker 自托管" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 3 4.2v3.5c0 3.2 2.1 5.6 5 6.3 2.9-.7 5-3.1 5-6.3V4.2L8 2Z"/><path d="M5.8 8.2 7.3 9.7 10.4 6.5"/></svg>纯本地运行 · 数据不上传</span>
   </div>
   <form id="form">
     <fieldset id="form-editor" aria-label="配置参数">
@@ -735,6 +739,7 @@
       }
     }, true);
     const savedMode = localStorage.getItem('mihomo-mode');
+    const isStaticMode = Boolean(typeof window !== 'undefined' && window.__MIHOMO_STATIC__);
     let config = '', mode = (savedMode === 'file' ? 'file' : 'form');
     const defaultFileValues = 'proxy_providers: []\nlocal_proxies: []\nwireguard: []\ncustom_rule_providers: []\nlocal_rules: []\nproxy_rules: []\ndirect_rules: []\ngroup_rules: {}\n';
     let fileDraft = defaultFileValues, subscriptionDraft = '', lastLoadedSource = '';
@@ -1142,8 +1147,10 @@
       formMode.setAttribute('aria-selected', String(isForm));
       fileMode.setAttribute('aria-selected', String(isFile));
       subscriptionsMode.setAttribute('aria-selected', String(isSub));
-      subscriptionsMode.hidden = !hasSubs && !isSub;
-      recoverEntry.hidden = hasSubs || isSub;
+      subscriptionsMode.hidden = isStaticMode || (!hasSubs && !isSub);
+      recoverEntry.hidden = isStaticMode || hasSubs || isSub;
+      const staticBadge = document.querySelector('#static-mode-badge');
+      if (staticBadge) staticBadge.hidden = !isStaticMode;
       document.querySelector('#sub-workspace').classList.toggle('has-sidebar', isSub && hasSubs);
       document.querySelector('#sub-sidebar').hidden = !(isSub && hasSubs);
       document.querySelector('#sub-sidebar-head').hidden = !hasSubs;
@@ -1441,10 +1448,21 @@
       generate.textContent = '生成中…'; status.hidden = true; status.textContent = '';
       try {
         const values = mode === 'file' ? currentYamlText() : valuesFromForm();
-        const response = await fetch('/api/generate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({values})});
-        const result = await response.json();
+        let result;
+        if (isStaticMode) {
+          if (typeof window === 'undefined' || !window.MihomoStaticGenerator) {
+            throw new Error('本地渲染引擎未就绪，请刷新页面后重试');
+          }
+          result = await window.MihomoStaticGenerator.generate(values, label => {
+            if (generation === snapshotVersion && label) generate.textContent = label;
+          });
+        } else {
+          const response = await fetch('/api/generate', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({values})});
+          result = await response.json();
+          if (generation !== snapshotVersion) return;
+          if (!response.ok) throw new Error(result.error || '生成失败');
+        }
         if (generation !== snapshotVersion) return;
-        if (!response.ok) throw new Error(result.error || '生成失败');
         if (typeof result.config !== 'string' || !result.config.trim()) throw new Error('生成结果为空');
         config = result.config;
         generatedSource = typeof result.source === 'string' ? result.source : (typeof values === 'string' ? values : JSON.stringify(values, null, 2));
@@ -1470,7 +1488,7 @@
     download.onclick = () => {
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([config], {type: 'application/yaml'}));
-      link.download = downloadFilename(mode === 'subscriptions' ? editingSubscription?.name : publishName.value);
+      link.download = downloadFilename(isStaticMode ? 'config.yaml' : (mode === 'subscriptions' ? editingSubscription?.name : publishName.value));
       link.click();
       if (typeof setTimeout === 'function') setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     };
@@ -2109,8 +2127,20 @@
         referenceMessage.textContent = '参考配置加载失败，请关闭后重试。'; referenceMessage.hidden = false;
       }
     };
+    if (isStaticMode) {
+      if (publish) publish.hidden = true;
+      const publishNameField = document.querySelector('#publish-name-field');
+      if (publishNameField) publishNameField.hidden = true;
+      const resultNote = document.querySelector('#result-note');
+      if (resultNote) resultNote.textContent = '已在浏览器本地生成，所有数据仅保留在本地、不上传任何服务器；可复制或下载为 config.yaml。如需托管固定订阅链接，请参考仓库使用 Docker 自托管。';
+      const footer = document.querySelector('.page-footer');
+      if (footer) footer.textContent = '纯本地浏览器运行 · 订阅与密钥绝不上传服务器 · 如需固定订阅链接托管请使用 Docker 自托管';
+      const scheduleWarmup = () => window.MihomoStaticGenerator?.warmup?.();
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(scheduleWarmup, { timeout: 2000 });
+      else if (typeof setTimeout === 'function') setTimeout(scheduleWarmup, 1200);
+    }
     // Silently discover existing subscriptions on browser load so the 3rd Tab appears immediately.
-    if (typeof window !== 'undefined' && typeof window.location !== 'undefined') {
+    if (!isStaticMode && typeof window !== 'undefined' && typeof window.location !== 'undefined') {
       fetch('/api/subscriptions', {credentials: 'same-origin'})
         .then(r => (r.ok ? r.json() : null))
         .then(data => {
