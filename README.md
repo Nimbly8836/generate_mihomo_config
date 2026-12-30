@@ -1,25 +1,46 @@
-# gen-mihomo-config
+# Mihomo 配置生成器（自托管订阅转换与模板托管）
 
-用一个 `values.yaml` 渲染 `config-template.yaml.erb`，生成最终的 Mihomo 配置。
+> 把你的**机场订阅**、**自建节点**、**WireGuard 内网**和**自定义规则**，一键套用成高可用的 **Mihomo（Clash Meta）** 配置模板，支持直接下载或托管为**加密固定订阅链接**（模板升级后可一键同步，客户端链接不变）。
 
-## 用法
+适合想要**自托管订阅转换**、不想把机场订阅/自建节点明文交给第三方转换后端，同时又希望长期维护一套干净、现代的 Mihomo 分流与 DNS 模板的用户。
+
+## 核心特性
+
+- **订阅转换与多源融合**：支持粘贴多条 Clash/Mihomo 订阅链接（自动前缀、同名聚合），并可混入静态自建节点、按需归类到指定策略组，支持**主机场 + 备用线路自动故障转移（Failover）**。
+- **现代分流与 AI / DNS 方案**：
+  - 提供「简洁 / 精细」两种策略组视图与面板隐藏分组（`hidden_groups`），内置完整 AI 服务分流（OpenAI / Claude / Gemini / Copilot / xAI / Cursor 等）。
+  - 默认国内外智能 DNS 分流（无污染、私有域名防泄露），支持 **保留 IPv6 仅让 AI / Google 强制走 IPv4**（`ai_ipv4_only`），以及绕过 53 端口封锁或公网 DNS 全阻断的三种 `dns_mode`（`default` / `doh_ip` / `system`）。
+  - 一键生成 **WireGuard 内网分流**与自定义外部规则集（MRS / YAML / Text）。
+- **开箱即用的 Web 工作台（零外链 CDN）**：
+  - 表单向导 + 内置 **Monaco YAML 编辑器**（实时校验、自动补全、报错跳转、左侧可拖动参考示例）+ 同源高亮配置预览。
+  - **加密订阅托管**：配置与源 YAML 在服务端使用 SQLite + 加密落盘，通过 64 位恢复码跨设备同步；模板更新后在「我的订阅」中可一键**全部同步新模板**，原有订阅链接与面板密码不变。
+  - 同时保留纯命令行模式（不依赖 SQLite），适合自动化脚本或 CI 渲染。
+
+## 快速开始
+
+### 方式一：Docker Compose（推荐）
+
+直接使用预构建镜像启动自托管 Web 服务：
 
 ```bash
-ruby generate_mihomo_config.rb --values config-values.yaml --output config.yaml
+docker compose up -d
+# 浏览器打开 http://127.0.0.1:4567
 ```
 
-也可以从示例开始：
+对外提供 HTTPS 访问时，可通过环境变量配置反向代理域名 `PUBLIC_BASE_URL=https://your-domain.example`（详见 [compose.yaml](compose.yaml) 与下方「发布订阅与身份恢复」）。
+
+### 方式二：纯命令行订阅转换（无需 SQLite）
+
+将你的订阅链接或节点写入 `config-values.yaml`，用模板渲染出最终的 Mihomo `config.yaml`：
 
 ```bash
 cp config-values.example.yaml config-values.yaml
-ruby generate_mihomo_config.rb -v config-values.yaml
+ruby generate_mihomo_config.rb --values config-values.yaml --output config.yaml
 ```
 
-## 简单 Web 前端
+### 方式三：本地直接运行 Web 前端
 
-项目提供一个本地 Ruby Web 前端，用于编辑 `values.yaml` 并生成、下载 `config.yaml`：
-
-本地 Web 运行需要 Ruby 3.2+ 和 `sqlite3` gem（固定 2.8.1，SQLite 3.37+）；纯命令行生成器不需要 SQLite。
+本地 Web 运行需要 Ruby 3.2+ 和 `sqlite3` gem（固定 2.8.1，SQLite 3.37+）；纯命令行生成器不需要 SQLite：
 
 ```bash
 gem install --user-install sqlite3 --version 2.8.1 --no-document
@@ -36,11 +57,12 @@ ruby web_server.rb
 HOST=127.0.0.1 PORT=4567 ruby web_server.rb
 ```
 
-前端文件位于 `web/index.html`，支持表单/YAML 编辑、生成预览、下载结果及手动发布配置订阅；不会自动保存编辑内容。
+## Web 功能说明
+
+前端文件位于 `web/index.html`（全部静态资源、Monaco 编辑器及 IBM Plex 字体均本地打包，不请求外部 CDN），支持表单/YAML 编辑、高亮预览、下载结果及发布/管理配置订阅。
 表单模式与 YAML 模式相互独立，不自动转换；表单字段（包括 WG 密钥）不保存到 localStorage。
-默认依次展示“节点订阅”和“Web 面板与客户端设置”；后者配置生成后的 Mihomo 代理端口、面板 API 端口与密钥、策略分组模式，不是当前生成器网站的设置。IPv6、IP4P 实验功能、WireGuard、自定义规则和外部规则集统一放在“高级配置”中，按需展开。折叠不会清空或停用已经填写的参数。
-生成成功后会自动弹出只读配置预览，可复制内容或点击“下载配置”保存为 `config.yaml`；页面外不再提供重复的下载按钮。
-若浏览器限制导致自动复制失败，会选中文本并提示手动复制。预览不会额外保存生成内容到浏览器；请妥善保管其中的订阅和密钥。
+默认首屏只展开「订阅链接」，其余端口、分流模式、IPv6、IP4P、节点分组、备用线路、WireGuard 和自定义规则统一收在「更多设置（可选）」中按需展开，折叠不会清空已填参数。
+生成成功后自动弹出带 YAML 语法高亮与查找功能的只读预览，支持一键复制、下载 `config.yaml` 或直接发布为固定订阅链接。
 
 表单的“更多设置 → 网络与防泄露”中提供 **启用 IPv6** 和 **启用 IP4P（实验功能）** 开关，默认都不勾选；YAML 模式也支持直接写顶层 `ipv6: true`。
 启用 `ipv6: true` 会同步生成 `ipv6: true`、`dns.ipv6: true`、`tun.inet6-address: [fdfe:dcba:9876::1/126]`，并在 `tun.route-exclude-address` 中自动排除链路本地（`fe80::/10`）与多播（`ff00::/8`）网段（不排除 `fc00::/18` 的 `fake-ip-range6`）。TUN IPv6 仍需系统/上游支持；不会自动设置 `SKIP_SYSTEM_IPV6_CHECK=1`。如需只开启节点/核心 IPv6 而关闭 DNS IPv6，或自定义地址/排除网段，仍可通过 `config_overrides` 覆写。
