@@ -1,12 +1,15 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+require 'digest'
 require 'json'
 require 'open3'
 require 'psych'
 require 'securerandom'
 require 'socket'
+require 'stringio'
 require 'tmpdir'
+require 'zlib'
 require_relative 'lib/subscription_store'
 require_relative 'lib/web_security'
 
@@ -37,19 +40,92 @@ PUBLIC_FILES = {
   '/assets/monaco/assets/editor.worker.js' => ['text/javascript; charset=utf-8', File.join(WEB_ROOT, 'vendor/monaco/assets/editor.worker.js')],
   '/assets/monaco/assets/yaml.worker.js' => ['text/javascript; charset=utf-8', File.join(WEB_ROOT, 'vendor/monaco/assets/yaml.worker.js')],
   '/assets/monaco/meta-json-schema.json' => ['application/json; charset=utf-8', File.join(WEB_ROOT, 'meta-json-schema.json')],
-  '/assets/monaco/LICENSES.txt' => ['text/plain; charset=utf-8', File.join(WEB_ROOT, 'vendor/monaco/LICENSES.txt')]
+  '/assets/monaco/LICENSES.txt' => ['text/plain; charset=utf-8', File.join(WEB_ROOT, 'vendor/monaco/LICENSES.txt')],
+  '/assets/fonts/ibm-plex-sans-400.woff2' => ['font/woff2', File.join(WEB_ROOT, 'vendor/fonts/ibm-plex-sans-400.woff2')],
+  '/assets/fonts/ibm-plex-sans-500.woff2' => ['font/woff2', File.join(WEB_ROOT, 'vendor/fonts/ibm-plex-sans-500.woff2')],
+  '/assets/fonts/ibm-plex-sans-600.woff2' => ['font/woff2', File.join(WEB_ROOT, 'vendor/fonts/ibm-plex-sans-600.woff2')],
+  '/assets/fonts/ibm-plex-mono-400.woff2' => ['font/woff2', File.join(WEB_ROOT, 'vendor/fonts/ibm-plex-mono-400.woff2')],
+  '/assets/fonts/ibm-plex-mono-500.woff2' => ['font/woff2', File.join(WEB_ROOT, 'vendor/fonts/ibm-plex-mono-500.woff2')],
+  '/assets/fonts/ibm-plex-sans-sc-400.woff2' => ['font/woff2', File.join(WEB_ROOT, 'vendor/fonts/ibm-plex-sans-sc-400.woff2')],
+  '/assets/fonts/ibm-plex-sans-sc-500.woff2' => ['font/woff2', File.join(WEB_ROOT, 'vendor/fonts/ibm-plex-sans-sc-500.woff2')],
+  '/assets/fonts/ibm-plex-sans-sc-600.woff2' => ['font/woff2', File.join(WEB_ROOT, 'vendor/fonts/ibm-plex-sans-sc-600.woff2')],
+  '/assets/fonts/LICENSE.txt' => ['text/plain; charset=utf-8', File.join(WEB_ROOT, 'vendor/fonts/LICENSE.txt')]
 }.freeze
 
 def http_response(status, type, body, extra_headers = {})
-  reason = { 200 => 'OK', 201 => 'Created', 400 => 'Bad Request', 401 => 'Unauthorized', 403 => 'Forbidden',
-             404 => 'Not Found', 405 => 'Method Not Allowed', 408 => 'Request Timeout', 409 => 'Conflict',
-             413 => 'Content Too Large', 422 => 'Unprocessable Entity', 429 => 'Too Many Requests',
+  reason = { 200 => 'OK', 201 => 'Created', 304 => 'Not Modified', 400 => 'Bad Request', 401 => 'Unauthorized',
+             403 => 'Forbidden', 404 => 'Not Found', 405 => 'Method Not Allowed', 408 => 'Request Timeout',
+             409 => 'Conflict', 413 => 'Content Too Large', 422 => 'Unprocessable Entity', 429 => 'Too Many Requests',
              431 => 'Request Header Fields Too Large', 503 => 'Service Unavailable' }.fetch(status)
   extra_headers = { 'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer',
                     'X-Content-Type-Options' => 'nosniff' }.merge(extra_headers)
   headers = extra_headers.map { |key, value| "#{key}: #{value}" }.join("\r\n")
   headers = "#{headers}\r\n" unless headers.empty?
-  "HTTP/1.1 #{status} #{reason}\r\nContent-Type: #{type}\r\n#{headers}Content-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}"
+  if status == 304
+    return "HTTP/1.1 304 Not Modified\r\n#{headers}Connection: close\r\n\r\n"
+  end
+
+  body_bytes = body.b
+  "HTTP/1.1 #{status} #{reason}\r\nContent-Type: #{type}\r\n#{headers}Content-Length: #{body_bytes.bytesize}\r\nConnection: close\r\n\r\n".b << body_bytes
+end
+
+STATIC_CACHE = {}
+STATIC_CACHE_MUTEX = Mutex.new
+GZIP_MIN_BYTES = 1024
+
+def gzip_bytes(raw)
+  io = StringIO.new(+'', 'wb')
+  gz = Zlib::GzipWriter.new(io, Zlib::DEFAULT_COMPRESSION)
+  gz.mtime = 0
+  gz.write(raw)
+  gz.close
+  io.string.b
+end
+
+def read_cached_static(file, compressible: true)
+  stat = File.stat(file)
+  stamp = [stat.mtime.to_i, stat.mtime.nsec, stat.size]
+  STATIC_CACHE_MUTEX.synchronize do
+    entry = STATIC_CACHE[file]
+    return entry if entry && entry[:stamp] == stamp
+  end
+
+  raw = File.binread(file)
+  etag = %("#{Digest::SHA256.hexdigest(raw)[0, 16]}")
+  gz = compressible && raw.bytesize >= GZIP_MIN_BYTES ? gzip_bytes(raw) : nil
+  gz = nil if gz && gz.bytesize >= raw.bytesize
+  entry = { stamp: stamp, raw: raw, gz: gz, etag: etag }.freeze
+  STATIC_CACHE_MUTEX.synchronize { STATIC_CACHE[file] = entry }
+  entry
+end
+
+def accepts_gzip?(headers)
+  headers.fetch('accept-encoding', '').downcase.split(',').any? do |item|
+    encoding, *params = item.strip.split(';')
+    next false unless encoding == 'gzip'
+
+    q = params.find { |p| p.strip.start_with?('q=') }
+    q.nil? || q.split('=', 2).last.to_f.positive?
+  end
+end
+
+def etag_matches?(headers, etag)
+  raw = headers['if-none-match'].to_s
+  return false if raw.empty?
+
+  raw.split(',').any? { |token| token.strip.delete_prefix('W/') == etag }
+end
+
+def static_response(file, type, headers, cache_control:)
+  entry = read_cached_static(file, compressible: !type.start_with?('font/'))
+  base_headers = { 'Cache-Control' => cache_control, 'ETag' => entry[:etag], 'Vary' => 'Accept-Encoding' }
+  return http_response(304, type, '', base_headers) if etag_matches?(headers, entry[:etag])
+
+  if entry[:gz] && accepts_gzip?(headers)
+    http_response(200, type, entry[:gz], base_headers.merge('Content-Encoding' => 'gzip'))
+  else
+    http_response(200, type, entry[:raw], base_headers)
+  end
 end
 
 def subscription_filename(name)
@@ -113,6 +189,9 @@ rescue Psych::Exception
 end
 
 generated_configs = {}
+state_mutex = Mutex.new
+rate_mutex = Mutex.new
+store_mutex = Mutex.new
 security = WebSecurity.new(ENV.fetch('PUBLIC_BASE_URL', "http://127.0.0.1:#{PORT}"))
 begin
   subscriptions = SubscriptionStore.new(ENV.fetch('DATA_DIR', File.join(ROOT, 'data')))
@@ -139,11 +218,14 @@ trap('TERM') do
   exit
 end
 
-loop do
-  socket = server.accept
+MAX_WORKERS = 16
+worker_queue = SizedQueue.new(64)
+
+handle_client = lambda do |socket|
   begin
     response = nil
-    security.rate!(socket.peeraddr[3])
+    peer = socket.peeraddr[3]
+    rate_mutex.synchronize { security.rate!(peer) }
     method, path, headers, body = security.read_request(socket)
     session = security.session(headers)
     payload = lambda do
@@ -155,60 +237,71 @@ loop do
 
     response = if method == 'POST' && path == '/api/identity'
                  payload.call
-                 new_session, recovery = subscriptions.identity(session)
+                 new_session, recovery = store_mutex.synchronize { subscriptions.identity(session) }
                  cookie = new_session ? { 'Set-Cookie' => security.cookie(new_session) } : {}
                  json_response.call(200, { 'recovery_code' => recovery }, cookie)
                elsif method == 'POST' && path == '/api/identity/recover'
-                 new_session, recovery = subscriptions.recover(payload.call['recovery_code'], session)
+                 new_session, recovery = store_mutex.synchronize { subscriptions.recover(payload.call['recovery_code'], session) }
                  cookie = new_session ? { 'Set-Cookie' => security.cookie(new_session) } : {}
                  json_response.call(200, { 'recovery_code' => recovery }, cookie)
                elsif method == 'POST' && path == '/api/identity/recovery'
                  payload.call
-                 json_response.call(200, 'recovery_code' => subscriptions.recovery(session))
+                 json_response.call(200, 'recovery_code' => store_mutex.synchronize { subscriptions.recovery(session) })
                elsif method == 'GET' && path == '/api/subscriptions'
-                 json_response.call(200, 'subscriptions' => subscriptions.list(session).map { |row| public_summary.call(row) })
+                 rows = store_mutex.synchronize { subscriptions.list(session) }
+                 json_response.call(200, 'subscriptions' => rows.map { |row| public_summary.call(row) })
                elsif method == 'POST' && path == '/api/subscriptions'
                  input = payload.call
-                 row = subscriptions.change(session, :create, nil, input['config'], name: input['name'], source: input['source'])
+                 row = store_mutex.synchronize do
+                   subscriptions.change(session, :create, nil, input['config'], name: input['name'], source: input['source'])
+                 end
                  json_response.call(201, public_summary.call(row))
                elsif method == 'POST' && path == '/api/subscriptions/sync-template'
                  payload.call
-                 result = subscriptions.sync_all(session) { |source_yaml, existing_secret| generate_config_preserving_secret(source_yaml, existing_secret) }
+                 result = store_mutex.synchronize do
+                   subscriptions.sync_all(session) { |source_yaml, existing_secret| generate_config_preserving_secret(source_yaml, existing_secret) }
+                 end
                  json_response.call(200, result.merge('subscriptions' => result.fetch('subscriptions').map { |row| public_summary.call(row) }))
                elsif method == 'GET' && (match = %r{\A/api/subscriptions/([a-f0-9]{64})/source\z}.match(path))
-                 json_response.call(200, subscriptions.source(session, match[1]))
+                 json_response.call(200, store_mutex.synchronize { subscriptions.source(session, match[1]) })
                elsif (match = %r{\A/api/subscriptions/([a-f0-9]{64})(/reset)?\z}.match(path))
                  action = { ['PUT', nil] => :update, ['PATCH', nil] => :rename, ['DELETE', nil] => :delete, ['POST', '/reset'] => :reset }[[method, match[2]]]
                  raise WebError.new(405, '请求方法不支持') unless action
 
                  input = payload.call
-                 row = subscriptions.change(session, action, match[1], input['config'], name: input['name'], source: input['source'])
+                 row = store_mutex.synchronize do
+                   subscriptions.change(session, action, match[1], input['config'], name: input['name'], source: input['source'])
+                 end
                  json_response.call(200, action == :delete ? row : public_summary.call(row))
                elsif method == 'GET' && (match = %r{\A/s/([a-f0-9]{64})\z}.match(path))
-                 downloaded = subscriptions.read_download(match[1])
+                 downloaded = store_mutex.synchronize { subscriptions.read_download(match[1]) }
                  http_response(200, 'application/yaml; charset=utf-8', downloaded.fetch('config'),
                                'Content-Disposition' => content_disposition(downloaded['name']))
                elsif method == 'GET' && path == '/'
-                 http_response(200, 'text/html; charset=utf-8', File.read(File.join(WEB_ROOT, 'index.html')))
+                 static_response(File.join(WEB_ROOT, 'index.html'), 'text/html; charset=utf-8', headers,
+                                 cache_control: 'no-cache')
                elsif method == 'GET' && PUBLIC_FILES.key?(path)
                  type, file = PUBLIC_FILES.fetch(path)
-                 http_response(200, type, File.read(file), 'X-Content-Type-Options' => 'nosniff')
+                 cache_control = 'public, no-cache'
+                 static_response(file, type, headers, cache_control: cache_control)
                elsif method == 'GET' && path == '/api/v1/health'
                  json_response.call(200, 'status' => 'ok', 'service' => 'mihomo-config-generator')
                elsif method == 'POST' && path == '/api/v1/configs'
                  # Legacy transient download/read URLs must not expose values.yaml.
                  result = generate_config(JSON.parse(body).fetch('values')).reject { |key, _| key == 'source' }
                  id = SecureRandom.hex(12)
-                 generated_configs.shift while generated_configs.size >= 32
-                 generated_configs[id] = result
+                 state_mutex.synchronize do
+                   generated_configs.shift while generated_configs.size >= 32
+                   generated_configs[id] = result
+                 end
                  json_response.call(201, result.merge('id' => id, 'download_url' => "/api/v1/configs/#{id}/download"),
                                     'Location' => "/api/v1/configs/#{id}")
                elsif method == 'GET' && (match = %r{\A/api/v1/configs/([a-f0-9]+)/download\z}.match(path))
-                 result = generated_configs.fetch(match[1]) { raise KeyError, '配置不存在或已过期' }
+                 result = state_mutex.synchronize { generated_configs.fetch(match[1]) { raise KeyError, '配置不存在或已过期' } }
                  http_response(200, 'application/yaml; charset=utf-8', result.fetch('config'),
                                'Content-Disposition' => 'attachment; filename="config.yaml"')
                elsif method == 'GET' && (match = %r{\A/api/v1/configs/([a-f0-9]+)\z}.match(path))
-                 result = generated_configs.fetch(match[1]) { raise KeyError, '配置不存在或已过期' }
+                 result = state_mutex.synchronize { generated_configs.fetch(match[1]) { raise KeyError, '配置不存在或已过期' } }
                  json_response.call(200,
                                     result.merge('id' => match[1],
                                                  'download_url' => "/api/v1/configs/#{match[1]}/download"))
@@ -235,4 +328,18 @@ loop do
       socket.close
     end
   end
+end
+
+MAX_WORKERS.times do
+  Thread.new do
+    loop do
+      socket = worker_queue.pop
+      handle_client.call(socket)
+    end
+  end
+end
+
+loop do
+  socket = server.accept
+  worker_queue.push(socket)
 end

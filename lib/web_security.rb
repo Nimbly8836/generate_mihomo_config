@@ -98,7 +98,7 @@ class WebSecurity
       remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
       break unless remaining.positive? && IO.select(nil, [socket], nil, remaining)
 
-      written = socket.write_nonblock(response.byteslice(offset, 16_384), exception: false)
+      written = socket.write_nonblock(response.byteslice(offset, 65_536), exception: false)
       offset += written if written.is_a?(Integer)
     end
   end

@@ -4,39 +4,59 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Mihomo 配置生成器</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="/assets/monaco/editor.css">
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/ibm-plex-sans-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/ibm-plex-sans-sc-400.woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/monaco/editor.css" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="/assets/monaco/editor.css"></noscript>
   <style>
+    @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("/assets/fonts/ibm-plex-sans-400.woff2") format("woff2"); }
+    @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("/assets/fonts/ibm-plex-sans-500.woff2") format("woff2"); }
+    @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600 700; font-display: swap; src: url("/assets/fonts/ibm-plex-sans-600.woff2") format("woff2"); }
+    @font-face { font-family: "IBM Plex Sans SC"; font-style: normal; font-weight: 400; font-display: swap; src: url("/assets/fonts/ibm-plex-sans-sc-400.woff2") format("woff2"); }
+    @font-face { font-family: "IBM Plex Sans SC"; font-style: normal; font-weight: 500; font-display: swap; src: url("/assets/fonts/ibm-plex-sans-sc-500.woff2") format("woff2"); }
+    @font-face { font-family: "IBM Plex Sans SC"; font-style: normal; font-weight: 600 700; font-display: swap; src: url("/assets/fonts/ibm-plex-sans-sc-600.woff2") format("woff2"); }
+    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/assets/fonts/ibm-plex-mono-400.woff2") format("woff2"); }
+    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500 600; font-display: swap; src: url("/assets/fonts/ibm-plex-mono-500.woff2") format("woff2"); }
     :root {
       color-scheme: dark;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --font-sans: "IBM Plex Sans", "IBM Plex Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+      --font-mono: "IBM Plex Mono", "IBM Plex Sans SC", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-family: var(--font-sans);
       font-size: 14px; line-height: 1.6;
       --background: #09090b; --foreground: #fafafa; --card: #111114;
-      --muted: #1c1c20; --muted-foreground: #a1a1aa; --input: #18181b;
-      --border: #303036; --primary: #fafafa; --primary-foreground: #18181b;
-      --accent: #27272a; --ring: #a1a1aa;
+      --muted: #1b1b20; --muted-foreground: #9f9fa9; --input: #18181b;
+      --border: #23232a; --border-strong: #32323c; --primary: #fafafa; --primary-foreground: #18181b;
+      --accent: #222229; --ring: #a1a1aa;
       --destructive: #fda4af; --destructive-background: #35171f;
       --success: #86efac; --success-background: #12291c;
       --warning: #fcd34d; --warning-background: #2e2410;
       --editor-key: #93c5fd; --editor-string: #86efac; --editor-number: #fdba74; --editor-keyword: #d8b4fe;
-      --shadow: 0 2px 8px #00000014; --radius: 12px; --overlay: #00000080;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .28); --radius: 12px; --radius-sm: 8px; --overlay: rgba(0, 0, 0, .58);
     }
     :root.light {
       color-scheme: light;
-      --background: #f8f9fb; --foreground: #18181b; --card: #ffffff;
-      --muted: #f4f4f5; --muted-foreground: #62626e; --input: #ffffff;
-      --border: #dedee3; --primary: #18181b; --primary-foreground: #fafafa;
-      --accent: #e9e9ee; --ring: #71717a;
+      --background: #f7f7f9; --foreground: #18181b; --card: #ffffff;
+      --muted: #f2f2f5; --muted-foreground: #62626e; --input: #ffffff;
+      --border: #e5e5ea; --border-strong: #d4d4dc; --primary: #18181b; --primary-foreground: #fafafa;
+      --accent: #ececf1; --ring: #71717a;
       --destructive: #be123c; --destructive-background: #fff1f2;
       --success: #15803d; --success-background: #f0fdf4;
       --warning: #b45309; --warning-background: #fffbeb;
       --editor-key: #1d4ed8; --editor-string: #15803d; --editor-number: #9a3412; --editor-keyword: #7e22ce;
-      --shadow: 0 2px 8px #18181b06;
+      --shadow: 0 1px 3px rgba(15, 23, 42, .04), 0 1px 2px rgba(15, 23, 42, .02); --overlay: rgba(15, 23, 42, .38);
     }
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     html, body { background: var(--background); color: var(--foreground); }
-    body { margin: 0; }
+    body { margin: 0; -webkit-font-smoothing: antialiased; }
+    html, body, dialog, textarea, .sub-nav-list, #yaml-problems, .pv-view { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-button { display: none; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted-foreground); }
+    dialog:focus { outline: none; }
     /* 30-degree diagonal blinds View Transition: disable default cross-fade and control stack order for open/close. */
     ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
     ::view-transition-old(root) { z-index: 1; }
@@ -44,33 +64,40 @@
     :root.theme-transition-reverse::view-transition-old(root) { z-index: 2; }
     :root.theme-transition-reverse::view-transition-new(root) { z-index: 1; }
     :root.theme-switching, :root.theme-switching * { transition: none !important; }
-    .app-shell { max-width: 1120px; margin: 0 auto; padding: 36px 28px 28px; }
-    .page-header { padding-bottom: 0; margin-bottom: 20px; }
-    .titlebar, .brand { display: flex; align-items: center; gap: 14px; }
-    .titlebar { justify-content: space-between; gap: 20px; }
+    .app-shell { max-width: 1120px; margin: 0 auto; padding: 32px 28px 28px; }
+    .page-header { padding-bottom: 0; margin-bottom: 18px; }
+    .titlebar, .brand { display: flex; align-items: center; gap: 12px; }
+    .titlebar { justify-content: space-between; gap: 16px; }
     .brand { min-width: 0; }
-    .brand-mark { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 12px; background: var(--foreground); color: var(--background); font: 600 22px ui-monospace, monospace; }
-    h1 { margin: 0; font-size: clamp(21px, 3vw, 28px); font-weight: 650; line-height: 1.35; letter-spacing: -.04em; }
-    h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
-    .eyebrow { margin: 0 0 3px; font-size: 10px; font-weight: 600; letter-spacing: .16em; color: var(--muted-foreground); }
-    .repository { margin: 14px 0 0; font-size: 12px; }
-    a { color: var(--foreground); text-underline-offset: 4px; text-decoration-color: var(--border); }
+    .brand-mark { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: 10px; background: var(--foreground); color: var(--background); font: 600 18px var(--font-mono); letter-spacing: -.04em; }
+    h1 { margin: 0; font-size: clamp(20px, 2.6vw, 24px); font-weight: 600; line-height: 1.3; letter-spacing: -.025em; }
+    h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.015em; }
+    .eyebrow { margin: 0 0 1px; font-size: 10px; font-weight: 600; letter-spacing: .16em; color: var(--muted-foreground); }
+    .repository { margin: 10px 0 0; font-size: 12px; color: var(--muted-foreground); }
+    .repository a { color: var(--muted-foreground); text-decoration: none; border-bottom: 1px solid var(--border-strong); padding-bottom: 1px; transition: color .15s, border-color .15s; }
+    .repository a:hover { color: var(--foreground); border-bottom-color: var(--foreground); }
+    a { color: var(--foreground); text-underline-offset: 4px; text-decoration-color: var(--border-strong); }
     a:hover { text-decoration-color: currentColor; }
-    .hint { color: var(--muted-foreground); font-size: 13px; line-height: 1.75; overflow-wrap: anywhere; }
-    code { padding: 2px 5px; border-radius: 4px; background: var(--muted); color: var(--foreground); font: .92em ui-monospace, monospace; overflow-wrap: anywhere; }
-    .workspace-bar { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
-    .mode-switch { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 -1px -12px; max-width: calc(100% + 12px); overflow-x: auto; }
-    .mode-switch svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .75; }
+    .hint { color: var(--muted-foreground); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+    code { padding: 2px 5px; border-radius: 5px; background: var(--muted); color: var(--foreground); font: .92em var(--font-mono); overflow-wrap: anywhere; }
+    .workspace-bar { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 18px; border-bottom: 1px solid var(--border); }
+    .mode-switch { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 -1px -10px; max-width: calc(100% + 10px); overflow-x: auto; }
+    .mode-switch svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .72; }
     #recover-entry { min-height: 32px; margin-bottom: 6px; padding: 4px 10px; border-color: transparent; background: transparent; color: var(--muted-foreground); font-size: 13px; font-weight: 500; flex-shrink: 0; }
-    #recover-entry:hover:not(:disabled) { color: var(--foreground); background: var(--muted); border-color: var(--border); }
+    #recover-entry:hover:not(:disabled) { color: var(--foreground); background: var(--muted); }
     .count-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--muted); border: 1px solid var(--border); color: var(--foreground); font-size: 11px; font-weight: 600; line-height: 1; }
     .mode-switch button.active .count-pill { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
-    button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 7px; background: var(--card); color: var(--foreground); font-size: 13px; font-weight: 500; line-height: 1.5; font-family: inherit; cursor: pointer; transition: background-color .15s, border-color .15s; }
-    button:hover:not(:disabled) { background: var(--accent); }
+    button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 7px 15px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--foreground); font-size: 13px; font-weight: 500; line-height: 1.5; font-family: inherit; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s, opacity .15s; }
+    button:hover:not(:disabled) { background: var(--accent); border-color: var(--border-strong); }
     button:disabled { opacity: .45; cursor: not-allowed; }
     #generate:disabled { cursor: wait; }
-    button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-    .theme-toggle { flex-shrink: 0; width: 40px; padding: 0; font-size: 17px; filter: grayscale(1); }
+    button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    .theme-toggle { flex-shrink: 0; width: 36px; height: 36px; min-height: 36px; padding: 0; border-color: transparent; background: transparent; color: var(--muted-foreground); }
+    .theme-toggle:hover:not(:disabled) { background: var(--muted); border-color: transparent; color: var(--foreground); }
+    .theme-toggle svg { width: 18px; height: 18px; pointer-events: none; }
+    .theme-toggle .icon-moon { display: none; }
+    :root.light .theme-toggle .icon-sun { display: none; }
+    :root.light .theme-toggle .icon-moon { display: block; }
     .mode-switch button { position: relative; min-height: 40px; padding: 8px 12px 11px; border: 0; border-radius: 7px 7px 0 0; background: transparent; color: var(--muted-foreground); font-size: 14px; font-weight: 500; transition: color .15s, background-color .15s; }
     .mode-switch button::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--foreground); transform: scaleX(0); transition: transform .18s ease; }
     .mode-switch button:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
@@ -88,39 +115,40 @@
     label { display: flex; flex-direction: column; gap: 7px; margin: 16px 0; font-size: 13px; font-weight: 500; min-width: 0; }
     .grid > label { margin: 0; }
     /* Exclude Monaco's internal input/textarea. Zero specificity so later rules (e.g. mobile font-size) still win. */
-    :where(input, textarea, select):not(:where(.monaco-editor *)) { width: 100%; min-width: 0; min-height: 40px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: var(--foreground); font: inherit; font-weight: 400; scroll-margin-block: 100px; }
-    :where(input, textarea):not(:where(.monaco-editor *))::placeholder { color: var(--muted-foreground); opacity: .85; }
-    :where(input, textarea, select):not(:where(.monaco-editor *)):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-color: var(--ring); }
+    :where(input, textarea, select):not(:where(.monaco-editor *)) { width: 100%; min-width: 0; min-height: 40px; padding: 9px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--input); color: var(--foreground); font: inherit; font-weight: 400; scroll-margin-block: 100px; transition: border-color .15s, box-shadow .15s; }
+    :where(input, textarea):not(:where(.monaco-editor *))::placeholder { color: var(--muted-foreground); opacity: .75; }
+    :where(input, textarea, select):not(:where(.monaco-editor *)):focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px rgba(161, 161, 170, .18); }
     :where(input, textarea, select):not(:where(.monaco-editor *)):user-invalid { border-color: var(--destructive); }
-    :where(textarea):not(:where(.monaco-editor *)) { display: block; min-height: 110px; resize: vertical; font: 12px/1.75 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    :where(textarea):not(:where(.monaco-editor *)) { display: block; min-height: 110px; resize: vertical; font: 12.5px/1.7 var(--font-mono); }
     #file-values { display: none; min-height: 520px; tab-size: 2; }
     #file-editor.plain-editor-mode #monaco-editor { display: none; }
-    #file-editor.plain-editor-mode #file-values { display: block; height: clamp(360px, 60dvh, 720px); min-height: 280px; font: 14px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; -webkit-overflow-scrolling: touch; user-select: text; -webkit-user-select: text; touch-action: manipulation; }
+    #file-editor.plain-editor-mode #file-values { display: block; height: clamp(360px, 60dvh, 720px); min-height: 280px; font: 14px/1.65 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; -webkit-overflow-scrolling: touch; user-select: text; -webkit-user-select: text; touch-action: manipulation; }
     #file-editor.plain-editor-mode #file-values.no-wrap { white-space: pre; overflow-wrap: normal; overflow-x: auto; }
     #file-editor.plain-editor-mode [data-monaco-only] { display: none; }
-    #monaco-editor { height: clamp(480px, 64dvh, 760px); border: 1px solid var(--border); border-radius: 6px; background: var(--input); overflow: hidden; overscroll-behavior: contain; }
+    #monaco-editor { height: clamp(420px, 56dvh, 660px); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--input); overflow: hidden; overscroll-behavior: contain; }
     .checkbox { flex-direction: row; align-items: center; gap: 10px; margin: 0; }
     .checkbox input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--primary); }
     #ip4p-hint { margin: 8px 0 0 26px; font-size: 12px; }
-    .entry-card { margin: 20px 0; padding: 20px; min-width: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--background); }
+    .entry-card { margin: 16px 0; padding: 18px; min-width: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--background); }
     legend { padding: 0 8px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
-    #add-wg, #add-rule-provider { width: 100%; border-style: dashed; min-height: 44px; }
-    #add-provider { margin-top: 10px; min-height: 36px; padding: 6px 14px; border-style: dashed; font-size: 13px; color: var(--muted-foreground); background: transparent; }
+    #add-wg, #add-rule-provider { width: 100%; border-style: dashed; min-height: 42px; color: var(--muted-foreground); background: transparent; }
+    #add-wg:hover:not(:disabled), #add-rule-provider:hover:not(:disabled) { color: var(--foreground); background: var(--muted); }
+    #add-provider { margin-top: 10px; min-height: 36px; padding: 6px 14px; border-style: dashed; border-color: var(--border-strong); font-size: 13px; color: var(--muted-foreground); background: transparent; }
     #add-provider:hover:not(:disabled) { color: var(--foreground); background: var(--muted); }
-    .provider-entry { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 40px 40px; align-items: center; column-gap: 8px; padding: 6px 0; }
-    .provider-entry + .provider-entry { border-top: 1px solid var(--border); }
+    #provider-entries { display: flex; flex-direction: column; gap: 10px; }
+    .provider-entry { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 36px 36px; align-items: center; column-gap: 4px; padding: 0; }
     .provider-entry > input[name="provider_url"] { grid-column: 1; grid-row: 1; height: 40px; padding-block: 6px; }
-    .provider-entry > [data-remove] { grid-column: 3; grid-row: 1; width: 40px; height: 40px; min-height: 40px; border-color: var(--border); background: var(--input); }
+    .provider-entry > [data-remove] { grid-column: 3; grid-row: 1; width: 36px; height: 36px; min-height: 36px; }
     .provider-entry > details { grid-column: 1 / -1; grid-row: 2; margin: 0; padding: 0; border: 0; }
-    .provider-entry > details > summary { position: absolute; top: 6px; right: 48px; width: 40px; height: 40px; min-height: 40px; padding: 0; border-color: var(--border); background: var(--input); list-style: none; }
-    .provider-entry > [data-remove] svg, .provider-entry > details > summary svg { width: 18px; height: 18px; }
+    .provider-entry > details > summary { position: absolute; top: 2px; right: 40px; width: 36px; height: 36px; min-height: 36px; padding: 0; list-style: none; }
+    .provider-entry > [data-remove] svg, .provider-entry > details > summary svg { width: 17px; height: 17px; }
     .provider-entry > details > summary::-webkit-details-marker { display: none; }
     .provider-entry > details[open] { padding-bottom: 4px; }
-    .provider-entry > details[open] > summary { background: var(--accent); border-color: var(--ring); color: var(--foreground); }
-    .provider-entry > details > .grid { margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); }
-    .entry-card [data-remove] { width: 40px; height: 40px; min-height: 40px; flex: 0 0 40px; border-color: var(--border); background: var(--card); }
-    .entry-card [data-remove] svg { width: 18px; height: 18px; }
-    #add-wg::before, #add-rule-provider::before { content: '+'; font-size: 18px; font-weight: 400; }
+    .provider-entry > details[open] > summary { background: var(--accent); color: var(--foreground); }
+    .provider-entry > details > .grid { margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); }
+    .entry-card [data-remove] { width: 36px; height: 36px; min-height: 36px; flex: 0 0 36px; }
+    .entry-card [data-remove] svg { width: 17px; height: 17px; }
+    #add-wg::before, #add-rule-provider::before { content: '+'; font-size: 17px; font-weight: 400; }
     .callout { padding: 12px 14px; border: 1px solid var(--border); border-radius: 7px; background: var(--muted); }
     #group-help { margin-top: 14px; line-height: 1.9; }
     details { margin: 16px 0; padding: 0 14px; border: 1px solid var(--border); border-radius: 7px; }
@@ -134,21 +162,59 @@
     #advanced-settings > summary { padding: 18px 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); font-size: 14px; font-weight: 500; }
     #advanced-settings[open] > summary { margin-bottom: 20px; }
     .advanced-description { display: block; margin: 4px 0 0 18px; color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
-    .form-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 24px; padding: 16px 20px; position: sticky; bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); }
-    .action-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+    .form-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; margin-top: 16px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+    .action-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
     .form-actions .hint { margin: 0; font-size: 12px; }
+    #generate { min-width: 124px; min-height: 40px; padding: 8px 22px; font-weight: 550; }
     #generate, #download, #save-subscription, .btn-primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
-    #generate:hover:not(:disabled), #download:hover:not(:disabled), #save-subscription:hover:not(:disabled), .btn-primary:hover:not(:disabled) { opacity: .86; }
-    #generate.secondary-action { background: var(--card); color: var(--foreground); border-color: var(--border); }
+    #generate:hover:not(:disabled), #download:hover:not(:disabled), #save-subscription:hover:not(:disabled), .btn-primary:hover:not(:disabled) { opacity: .88; }
+    #generate.secondary-action { background: var(--card); color: var(--foreground); border-color: var(--border-strong); }
     #generate.secondary-action:hover:not(:disabled) { background: var(--accent); opacity: 1; }
-    .save-feedback { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border: 1px solid var(--success); border-radius: 7px; background: var(--success-background); color: var(--success); font-size: 13px; }
+    .save-feedback { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border: 1px solid var(--success); border-radius: var(--radius-sm); background: var(--success-background); color: var(--success); font-size: 13px; }
     .save-feedback-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .save-feedback button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
-    #status { flex-basis: 100%; margin: 0; padding: 12px 14px; border: 1px solid var(--destructive); border-radius: 7px; background: var(--destructive-background); color: var(--destructive); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.7 ui-monospace, monospace; }
-    .page-footer { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11px; }
-    #result-dialog, #recovery-settings { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); overflow: auto; }
-    #recovery-settings { width: min(560px, calc(100vw - 32px)); }
+    #status { flex-basis: 100%; margin: 0; padding: 12px 14px; border: 1px solid var(--destructive); border-radius: var(--radius-sm); background: var(--destructive-background); color: var(--destructive); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.7 var(--font-mono); }
+    .page-footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11.5px; }
+    #result-dialog, #recovery-settings { width: min(860px, calc(100vw - 32px)); max-height: calc(100dvh - 28px); padding: 22px 24px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--card); color: var(--foreground); box-shadow: 0 24px 64px rgba(0, 0, 0, .42); overflow: auto; }
+    #recovery-settings { width: min(540px, calc(100vw - 32px)); }
     #result-dialog::backdrop, #recovery-settings::backdrop { background: var(--overlay); }
+    #result-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+    #result-note { margin: 0; font-size: 12.5px; }
+    .preview-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 2px; }
+    .preview-bar label { margin: 0; font-size: 12.5px; font-weight: 500; color: var(--muted-foreground); }
+    .preview-tools { display: inline-flex; align-items: center; gap: 2px; }
+    .result-preview-wrap { position: relative; flex-shrink: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--input); overflow: hidden; }
+    #result-monaco { height: min(46dvh, 410px); min-height: 200px; width: 100%; background: var(--input); display: flex; flex-direction: column; overflow: hidden; }
+    .pv-find { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--card); flex-shrink: 0; }
+    .pv-find input { flex: 1; min-width: 0; min-height: 28px; height: 28px; padding: 2px 8px; font-size: 12.5px; }
+    .pv-find-count { font-size: 11.5px; color: var(--muted-foreground); min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+    .pv-view { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 10px 0 12px; font: 13px/21px var(--font-mono); tab-size: 2; color: var(--foreground); }
+    .pv-view:focus { outline: none; }
+    .pv-line { display: flex; align-items: flex-start; padding: 0 14px 0 0; min-height: 21px; }
+    .pv-line:hover { background: rgba(161, 161, 170, .06); }
+    .pv-line.is-match { background: rgba(250, 204, 21, .14); }
+    .pv-line.is-current { background: rgba(59, 130, 246, .24); }
+    .pv-ln { flex: 0 0 52px; padding-right: 14px; text-align: right; color: var(--muted-foreground); opacity: .55; user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums; }
+    .pv-code { flex: 1; min-width: 0; white-space: pre; }
+    .pv-view.is-wrap .pv-code { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .pv-view .tok-key { color: var(--editor-key); }
+    .pv-view .tok-str { color: var(--editor-string); }
+    .pv-view .tok-num { color: var(--editor-number); }
+    .pv-view .tok-kw { color: var(--editor-keyword); }
+    .pv-view .tok-cmt { color: #71717a; }
+    .pv-view .tok-op { color: var(--muted-foreground); }
+    #result-config { height: min(46dvh, 410px); min-height: 200px; resize: none; border: 0; border-radius: 0; }
+    .result-preview-wrap.has-monaco #result-config { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
+    .result-footer { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; margin-top: 2px; }
+    .result-footer #publish-name-field { flex: 1 1 220px; margin: 0; gap: 5px; font-size: 12.5px; color: var(--muted-foreground); }
+    .result-footer .dialog-actions { margin-top: 0; }
+    #published { padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+    #published > label { margin: 0; font-size: 12px; color: var(--muted-foreground); }
+    .published-inline-row { display: flex; align-items: center; gap: 4px; }
+    .published-inline-row input { flex: 1; min-width: 0; height: 38px; min-height: 38px; font: 12.5px/1.4 var(--font-mono); }
+    .published-inline-row .icon-btn { width: 36px; height: 36px; min-height: 36px; flex-shrink: 0; }
+    .published-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+    #publish-message, #copy-message { margin: 0; font-size: 12.5px; }
     #reference-dialog { position: fixed; top: 148px; left: 20px; right: auto; bottom: auto; margin: 0; z-index: 1100; width: min(440px, calc(100vw - 32px)); height: min(74dvh, 640px); min-width: 280px; min-height: 240px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); box-shadow: 0 20px 50px rgba(0, 0, 0, .36); overflow: hidden; resize: both; }
     #reference-dialog[open] { display: flex; flex-direction: column; }
     .reference-drag-handle { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); background: var(--muted); cursor: grab; user-select: none; touch-action: none; flex-shrink: 0; }
@@ -202,15 +268,12 @@
     .recovery-card-head { display: flex; flex-direction: column; gap: 3px; }
     .recovery-card-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
     .recovery-card-head .hint { margin: 0; font-size: 12.5px; line-height: 1.55; }
-    .recovery-code-field { width: 100%; font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .015em; background: var(--card); }
-    .recovery-inline-row { display: flex; align-items: center; gap: 6px; }
+    .recovery-code-field { width: 100%; font: 13px/1.5 var(--font-mono); letter-spacing: .015em; background: var(--card); }
+    .recovery-inline-row { display: flex; align-items: center; gap: 4px; }
     .recovery-inline-row input { flex: 1; min-width: 0; }
     .recovery-inline-row button { flex-shrink: 0; }
-    .recovery-inline-row .icon-btn { width: 38px; height: 38px; min-height: 38px; border-color: var(--border); background: var(--card); }
-    .published-inline-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-    .published-inline-row input { flex: 1; min-width: 0; }
-    .published-inline-row .icon-btn { width: 38px; height: 38px; min-height: 38px; border-color: var(--border); background: var(--background); flex-shrink: 0; }
-    #recovery-message { margin: 12px 0 0; padding: 9px 12px; border-radius: 7px; background: var(--muted); color: var(--foreground); font-size: 12.5px; }
+    .recovery-inline-row .icon-btn { width: 36px; height: 36px; min-height: 36px; }
+    #recovery-message { margin: 12px 0 0; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--muted); color: var(--foreground); font-size: 12.5px; }
     #recovery-message.is-error { background: var(--destructive-background); color: var(--destructive); border: 1px solid var(--destructive); }
     #recovery-message.is-success { background: var(--success-background); color: var(--success); border: 1px solid var(--success); }
     .recovery-footnote { margin: 14px 0 0; font-size: 11.5px; line-height: 1.6; }
@@ -218,7 +281,6 @@
     #subscription-message.is-error { background: var(--destructive-background); color: var(--destructive); border: 1px solid var(--destructive); }
     #subscription-message.is-success { background: var(--success-background); color: var(--success); border: 1px solid var(--success); }
     #sub-legacy-notice { margin: 0; padding: 8px 12px; border-radius: 6px; background: var(--warning-background); border: 1px solid var(--warning); color: var(--warning); font-size: 12px; }
-    #result-config { height: min(45dvh, 360px); min-height: 160px; resize: none; }
     .editor-header { justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
     #monaco-editor:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
     /* Rounded, slim scrollbar thumbs that sit inside the track. */
@@ -228,12 +290,12 @@
     .monaco-scrollable-element > .scrollbar.horizontal > .slider { top: 2px !important; height: 4px !important; transition: height .12s, top .12s; }
     .monaco-scrollable-element > .scrollbar.horizontal:hover > .slider, .monaco-scrollable-element > .scrollbar.horizontal > .slider.active { top: 1px !important; height: 6px !important; }
     .editor-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 8px; }
-    .icon-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--muted-foreground); cursor: pointer; }
-    .icon-btn:hover:not(:disabled) { background: var(--muted); border-color: var(--border); color: var(--foreground); }
-    .icon-btn.btn-danger:hover:not(:disabled) { background: var(--destructive-background); border-color: var(--destructive); color: var(--destructive); }
+    .icon-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--muted-foreground); cursor: pointer; }
+    .icon-btn:hover:not(:disabled) { background: var(--muted); border-color: transparent; color: var(--foreground); }
+    .icon-btn.btn-danger:hover:not(:disabled) { background: var(--destructive-background); border-color: transparent; color: var(--destructive); }
     .icon-btn.btn-primary { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
     .icon-btn.btn-primary:hover:not(:disabled) { opacity: .9; }
-    .icon-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--ring); color: var(--foreground); }
+    .icon-btn[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: var(--foreground); }
     .icon-btn svg { width: 16px; height: 16px; pointer-events: none; }
     .icon-btn-sm { width: 26px; height: 26px; min-height: 26px; }
     .icon-btn-sm svg { width: 14px; height: 14px; }
@@ -241,8 +303,10 @@
     @media (hover: hover) {
       [data-tooltip]::after { content: attr(data-tooltip); position: absolute; left: 50%; bottom: calc(100% + 7px); transform: translateX(-50%) translateY(2px); padding: 4px 8px; border-radius: 5px; background: var(--foreground); color: var(--background); font-size: 11px; font-weight: 500; line-height: 1.3; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s ease, transform .12s ease; z-index: 40; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
       [data-tooltip]:hover::after, [data-tooltip]:focus-visible::after { opacity: 1; transform: translateX(-50%) translateY(0); }
-      .dialog-header [data-tooltip]::after, .reference-drag-handle [data-tooltip]::after { bottom: auto; top: calc(100% + 7px); left: auto; right: 0; transform: translateY(-2px); }
+      .titlebar [data-tooltip]::after, .dialog-header [data-tooltip]::after, .preview-bar [data-tooltip]::after, .reference-drag-handle [data-tooltip]::after { bottom: auto; top: calc(100% + 7px); left: auto; right: 0; transform: translateY(-2px); }
+      .titlebar [data-tooltip]:hover::after, .titlebar [data-tooltip]:focus-visible::after,
       .dialog-header [data-tooltip]:hover::after, .dialog-header [data-tooltip]:focus-visible::after,
+      .preview-bar [data-tooltip]:hover::after, .preview-bar [data-tooltip]:focus-visible::after,
       .reference-drag-handle [data-tooltip]:hover::after, .reference-drag-handle [data-tooltip]:focus-visible::after { transform: translateY(0); }
     }
     .popover-menu { position: relative; margin: 0; padding: 0; border: 0; }
@@ -264,7 +328,7 @@
     #yaml-problem-count.has-error { color: var(--destructive); }
     .editor-statusbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 4px 2px; font-size: 12px; color: var(--muted-foreground); }
     #yaml-copy-status { color: var(--foreground); }
-    #yaml-problems { list-style: none; margin: 8px 0 0; padding: 0; max-height: 190px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    #yaml-problems { list-style: none; margin: 8px 0 0; padding: 0; max-height: 190px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; font: 12px/1.6 var(--font-mono); }
     #yaml-problems li { display: flex; gap: 10px; padding: 5px 10px; cursor: pointer; border-top: 1px solid var(--border); }
     #yaml-problems li:first-child { border-top: 0; }
     #yaml-problems li:hover, #yaml-problems li:focus-visible { background: var(--muted); outline: none; }
@@ -280,9 +344,7 @@
     #file-editor.editor-expanded .editor-header { margin-bottom: 10px; }
     #file-editor.editor-expanded #monaco-editor, #file-editor.editor-expanded #file-values { flex: 1; min-height: 240px; height: auto; }
     #file-editor.editor-expanded #yaml-problems { max-height: 160px; flex-shrink: 0; }
-    .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
-    .published-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    #copy-message { margin-bottom: 0; }
+    .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     @media (max-width: 840px) {
       .sub-workspace.has-sidebar { grid-template-columns: minmax(0, 1fr); }
       #sub-sidebar { padding: 12px 14px; }
@@ -294,11 +356,16 @@
     @media (max-width: 760px) {
       .app-shell { padding: 24px 16px; }
       section { padding: 20px; }
-      .form-actions { bottom: 8px; padding: 14px; }
+      .form-actions { margin-top: 14px; }
       .form-actions > .hint { display: none; }
       .action-buttons { width: 100%; }
       .action-buttons button:not(.icon-btn) { flex: 1; }
-      .recovery-inline-row { flex-direction: column; align-items: stretch; }
+      .recovery-inline-row { flex-wrap: wrap; }
+      .recovery-inline-row input { flex: 1 1 180px; }
+      .result-footer { flex-direction: column; align-items: stretch; }
+      .result-footer .dialog-actions { width: 100%; }
+      .result-footer .dialog-actions button { flex: 1; }
+      #result-monaco, #result-config { height: min(40dvh, 320px); }
       .icon-btn { width: 36px; height: 36px; min-height: 36px; }
       #reference-dialog { top: 8px; left: 8px; right: 8px; width: calc(100vw - 16px); height: min(48dvh, 380px); resize: none; }
       .reference-body #reference-values { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -327,7 +394,7 @@
   <header class="page-header">
     <div class="titlebar">
       <div class="brand"><span class="brand-mark" aria-hidden="true">M</span><div><p class="eyebrow">MIHOMO CONFIG</p><h1>Mihomo 配置生成器</h1></div></div>
-      <button type="button" id="theme-toggle" class="theme-toggle" aria-label="切换主题" title="切换到白天模式">☀️</button>
+      <button type="button" id="theme-toggle" class="icon-btn theme-toggle" data-tooltip="切换到白天模式" aria-label="切换主题" title="切换到白天模式"><svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
     </div>
     <p class="hint repository">项目仓库：<a href="https://github.com/Nimbly8836/generate_mihomo_config" target="_blank" rel="noopener noreferrer">github.com/Nimbly8836/generate_mihomo_config</a>。更多说明请参考仓库。</p>
   </header>
@@ -510,13 +577,24 @@
   <footer class="page-footer">仅生成配置文件 · 实际代理连接由 Mihomo 客户端处理</footer>
   </main>
 
-  <dialog id="result-dialog" aria-labelledby="result-title" aria-describedby="result-note">
-    <div class="dialog-header"><h2 id="result-title">配置已生成</h2><button id="close-result" type="button" class="icon-btn" data-tooltip="关闭" title="关闭" aria-label="关闭" autofocus><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+  <dialog id="result-dialog" tabindex="-1" aria-labelledby="result-title" aria-describedby="result-note">
+    <div class="dialog-header"><h2 id="result-title">配置已生成</h2><button id="close-result" type="button" class="icon-btn" data-tooltip="关闭" title="关闭" aria-label="关闭"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
     <p id="result-note" class="hint">可复制、下载或发布为固定订阅链接。</p>
-    <label for="result-config">生成的配置文件</label>
-    <textarea id="result-config" readonly wrap="off" spellcheck="false"></textarea>
-    <label id="publish-name-field">订阅名称<input id="publish-name" maxlength="80" placeholder="例如：家里电脑、手机日常"></label>
-    <div class="dialog-actions"><button id="publish" type="button" disabled>发布订阅</button><button id="copy-config" type="button">复制</button><button id="download" type="button" disabled>下载配置</button></div>
+    <div class="preview-bar">
+      <label for="result-config">生成的配置文件</label>
+      <div id="result-preview-tools" class="preview-tools" hidden>
+        <button id="result-find" type="button" class="icon-btn icon-btn-sm" data-tooltip="查找" title="查找" aria-label="在预览中查找"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg></button>
+        <button id="result-wrap" type="button" class="icon-btn icon-btn-sm" aria-pressed="false" data-tooltip="自动换行" title="自动换行" aria-label="切换预览自动换行"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h8.5a2 2 0 1 1 0 4H8.5"/><path d="M10 10.5 8.5 12l1.5 1.5M2.5 12h3.5"/></svg></button>
+      </div>
+    </div>
+    <div id="result-preview-wrap" class="result-preview-wrap">
+      <div id="result-monaco" aria-label="生成的配置文件预览" hidden></div>
+      <textarea id="result-config" readonly wrap="off" spellcheck="false"></textarea>
+    </div>
+    <div class="result-footer">
+      <label id="publish-name-field">订阅名称<input id="publish-name" maxlength="80" placeholder="例如：家里电脑、手机日常"></label>
+      <div class="dialog-actions"><button id="publish" type="button" disabled>发布订阅</button><button id="copy-config" type="button">复制</button><button id="download" type="button" disabled>下载配置</button></div>
+    </div>
     <div id="published" hidden><label for="published-url">固定订阅链接</label><div class="published-inline-row"><input id="published-url" readonly><button id="copy-published" type="button" class="icon-btn" data-tooltip="复制链接" title="复制链接" aria-label="复制链接"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg></button></div><div class="published-actions"><button id="goto-subscriptions" type="button">前往「我的订阅」</button></div></div>
     <p id="publish-message" class="hint" role="status" hidden></p>
     <p id="copy-message" class="hint" role="status" aria-live="polite" hidden></p>
@@ -542,8 +620,8 @@
     </div>
   </dialog>
 
-  <dialog id="recovery-settings" aria-labelledby="recovery-title">
-    <div class="dialog-header"><h2 id="recovery-title">同步与恢复码</h2><button id="close-recovery" type="button" class="icon-btn" data-tooltip="关闭" title="关闭" aria-label="关闭" autofocus><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+  <dialog id="recovery-settings" tabindex="-1" aria-labelledby="recovery-title">
+    <div class="dialog-header"><h2 id="recovery-title">同步与恢复码</h2><button id="close-recovery" type="button" class="icon-btn" data-tooltip="关闭" title="关闭" aria-label="关闭"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
     <div class="recovery-sections">
       <div class="recovery-card">
         <div class="recovery-card-head">
@@ -577,7 +655,7 @@
       <input name="provider_url" type="url" placeholder="https://example.com/sub.yaml" aria-label="订阅链接" aria-describedby="providers-hint">
       <button type="button" class="icon-btn btn-danger" data-remove data-tooltip="移除" title="移除" aria-label="移除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>
       <details>
-        <summary class="icon-btn" data-tooltip="名称与前缀" title="自定义名称或节点前缀" aria-label="自定义名称或节点前缀"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.2" fill="var(--input)"/><circle cx="15" cy="16" r="2.2" fill="var(--input)"/></svg></summary>
+        <summary class="icon-btn" data-tooltip="名称与前缀" title="自定义名称或节点前缀" aria-label="自定义名称或节点前缀"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.2" fill="var(--card)"/><circle cx="15" cy="16" r="2.2" fill="var(--card)"/></svg></summary>
         <div class="grid">
           <label>订阅名称<input name="provider_name"></label>
           <label>节点前缀<input name="provider_prefix"></label>
@@ -637,14 +715,14 @@
   </template>
 
   <script src="/theme.js"></script>
-  <script src="/assets/monaco/editor.js"></script>
+  <script id="monaco-script" defer src="/assets/monaco/editor.js"></script>
   <script>
     const form = document.querySelector('#form'), formEditor = document.querySelector('#form-editor'), fileEditor = document.querySelector('#file-editor'), fileValues = document.querySelector('#file-values'), monacoHost = document.querySelector('#monaco-editor'), status = document.querySelector('#status');
     const formMode = document.querySelector('#form-mode'), fileMode = document.querySelector('#file-mode'), subscriptionsMode = document.querySelector('#subscriptions-mode'), recoverEntry = document.querySelector('#recover-entry');
     const formActions = document.querySelector('#form-actions'), themeToggle = document.querySelector('#theme-toggle'), generate = document.querySelector('#generate'), download = document.querySelector('#download');
-    const resultDialog = document.querySelector('#result-dialog'), resultConfig = document.querySelector('#result-config'), copyConfig = document.querySelector('#copy-config'), copyMessage = document.querySelector('#copy-message');
+    const resultDialog = document.querySelector('#result-dialog'), resultConfig = document.querySelector('#result-config'), resultMonacoHost = document.querySelector('#result-monaco'), resultPreviewWrap = document.querySelector('#result-preview-wrap'), resultPreviewTools = document.querySelector('#result-preview-tools'), resultFindButton = document.querySelector('#result-find'), resultWrapButton = document.querySelector('#result-wrap'), copyConfig = document.querySelector('#copy-config'), copyMessage = document.querySelector('#copy-message');
     const referenceButton = document.querySelector('#open-reference'), referenceDialog = document.querySelector('#reference-dialog'), referenceValues = document.querySelector('#reference-values'), referenceCopy = document.querySelector('#copy-reference'), referenceMessage = document.querySelector('#reference-message');
-    let yamlEditor = null, subscriptionGroupSequence = 0;
+    let yamlEditor = null, resultPreviewMounted = false, subscriptionGroupSequence = 0;
     const subscriptionGroupSettings = document.querySelector('#subscription-group-settings');
     const subscriptionGroupEntries = document.querySelector('#subscription-group-entries');
     const advancedSettings = document.querySelector('#advanced-settings');
@@ -672,9 +750,10 @@
 
     function applyThemeUi(resolved) {
       const light = resolved === 'light';
-      themeToggle.textContent = light ? '🌙' : '☀️';
-      themeToggle.title = light ? '切换到黑夜模式' : '切换到白天模式';
-      themeToggle.setAttribute('aria-label', themeToggle.title);
+      const label = light ? '切换到黑夜模式' : '切换到白天模式';
+      themeToggle.title = label;
+      themeToggle.setAttribute('aria-label', label);
+      (themeToggle.dataset ||= {}).tooltip = label;
       if (typeof MihomoMonacoEditor !== 'undefined') MihomoMonacoEditor.setTheme(light);
     }
     const themeController = typeof ThemeController !== 'undefined'
@@ -742,6 +821,7 @@
       const text = mode === 'subscriptions' ? currentYamlText() : subscriptionDraft;
       return text !== lastLoadedSource;
     }
+    let lastNavDirtyKey = '';
     function updateEditingUi() {
       const subTab = mode === 'subscriptions';
       const hasSub = subTab && Boolean(editingSubscription);
@@ -758,7 +838,11 @@
         activeMeta.textContent = [updatedText, editingSubscription.url || ''].filter(Boolean).join(' · ');
         activeMeta.title = editingSubscription.url || '';
       }
-      if (subTab && subscriptionRows.length) renderSubscriptionNav();
+      const nextNavKey = hasSub ? `${editingSubscription.id}:${dirty ? 1 : 0}:${editingSubscription.name || ''}` : '';
+      if (subTab && subscriptionRows.length && nextNavKey !== lastNavDirtyKey) {
+        lastNavDirtyKey = nextNavKey;
+        renderSubscriptionNav();
+      }
     }
     function plainCursorInfo() {
       const text = String(fileValues.value || '');
@@ -936,7 +1020,47 @@
       yamlEditor?.layout?.();
       yamlEditor?.refresh?.();
     }
-    // Problems panel under the editor; messages come from the YAML worker and validator and are rendered as text only.
+    function syncResultPreview() {
+      const canUseMonaco = typeof MihomoMonacoEditor !== 'undefined' && typeof MihomoMonacoEditor.createPreview === 'function';
+      if (resultPreviewWrap) resultPreviewWrap.classList.toggle('has-monaco', canUseMonaco);
+      if (resultMonacoHost) resultMonacoHost.hidden = !canUseMonaco;
+      if (resultPreviewTools) resultPreviewTools.hidden = !canUseMonaco;
+      if (!canUseMonaco || !resultMonacoHost) return;
+      if (!resultPreviewMounted) {
+        MihomoMonacoEditor.createPreview(resultMonacoHost, resultConfig.value);
+        resultPreviewMounted = true;
+      } else {
+        MihomoMonacoEditor.setPreviewValue(resultConfig.value);
+      }
+      if (resultWrapButton && typeof MihomoMonacoEditor.isPreviewWrap === 'function') {
+        resultWrapButton.setAttribute('aria-pressed', String(MihomoMonacoEditor.isPreviewWrap()));
+      }
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => MihomoMonacoEditor.layoutPreview?.());
+      } else {
+        MihomoMonacoEditor.layoutPreview?.();
+      }
+    }
+    if (resultFindButton) resultFindButton.onclick = () => MihomoMonacoEditor?.findPreview?.();
+    if (resultWrapButton) {
+      resultWrapButton.onclick = () => {
+        const wrapped = MihomoMonacoEditor?.togglePreviewWrap?.();
+        if (typeof wrapped === 'boolean') resultWrapButton.setAttribute('aria-pressed', String(wrapped));
+      };
+    }
+    const monacoScriptEl = document.querySelector('#monaco-script');
+    if (monacoScriptEl && typeof monacoScriptEl.addEventListener === 'function') {
+      monacoScriptEl.addEventListener('load', () => {
+        if (typeof MihomoMonacoEditor === 'undefined') return;
+        MihomoMonacoEditor.setTheme?.(document.documentElement.classList.contains('light'));
+        if (mode !== 'form' && !plainEditorMode) refreshYamlEditor();
+        if (resultDialog.open) syncResultPreview();
+      });
+    }
+    function openResultDialog() {
+      resultDialog.showModal();
+      syncResultPreview();
+    }
     const yamlProblems = document.querySelector('#yaml-problems'), yamlProblemCount = document.querySelector('#yaml-problem-count');
     function renderYamlProblems(list) {
       const errors = list.filter(item => item.severity === 'error').length, warnings = list.length - errors;
@@ -1328,7 +1452,7 @@
         download.disabled = false; syncSubscriptionButtons();
         resultConfig.value = config;
         copyMessage.textContent = ''; copyMessage.hidden = true;
-        resultDialog.showModal();
+        openResultDialog();
       } catch (error) { if (generation === snapshotVersion) { status.textContent = '错误：' + error.message; status.hidden = false; } }
       finally {
         if (generation === snapshotVersion) {
@@ -1778,7 +1902,7 @@
         publishName.value = editingSubscription.name;
         resultConfig.value = config; download.disabled = false;
         clearPublished(); copyMessage.textContent = ''; copyMessage.hidden = true;
-        resultDialog.showModal();
+        openResultDialog();
       });
     };
     subButton('sub-rename-trigger').onclick = () => setInlineRenameOpen(true);

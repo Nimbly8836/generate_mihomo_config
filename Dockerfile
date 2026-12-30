@@ -40,6 +40,15 @@ COPY web/vendor/monaco/editor.js \
      web/vendor/monaco/LICENSES.txt ./web/vendor/monaco/
 COPY web/vendor/monaco/assets/editor.worker.js \
      web/vendor/monaco/assets/yaml.worker.js ./web/vendor/monaco/assets/
+COPY web/vendor/fonts/ibm-plex-sans-400.woff2 \
+     web/vendor/fonts/ibm-plex-sans-500.woff2 \
+     web/vendor/fonts/ibm-plex-sans-600.woff2 \
+     web/vendor/fonts/ibm-plex-mono-400.woff2 \
+     web/vendor/fonts/ibm-plex-mono-500.woff2 \
+     web/vendor/fonts/ibm-plex-sans-sc-400.woff2 \
+     web/vendor/fonts/ibm-plex-sans-sc-500.woff2 \
+     web/vendor/fonts/ibm-plex-sans-sc-600.woff2 \
+     web/vendor/fonts/LICENSE.txt ./web/vendor/fonts/
 
 USER 10001:10001
 EXPOSE 4567

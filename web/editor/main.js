@@ -257,7 +257,7 @@ const yamlRules = palette => [
   { token: 'string', foreground: palette.string },
   { token: 'number', foreground: palette.number },
   { token: 'keyword', foreground: palette.keyword },     // true / false / null
-  { token: 'comment', foreground: palette.comment, fontStyle: 'italic' },
+  { token: 'comment', foreground: palette.comment },
   { token: 'namespace', foreground: palette.keyword },   // &anchor / *alias
   { token: 'tag', foreground: palette.keyword },
   { token: 'operators', foreground: palette.muted },
@@ -308,6 +308,17 @@ monaco.editor.defineTheme('mihomo-light', {
 
 let editor = null;
 let model = null;
+let previewHost = null;
+let previewText = '';
+let previewWrapEnabled = false;
+let previewSearchBar = null;
+let previewSearchInput = null;
+let previewSearchCount = null;
+let previewBody = null;
+let previewMatches = [];
+let previewMatchIdx = -1;
+let previewRenderSeq = 0;
+let yamlTokenizerReady = null;
 let wordWrapEnabled = true;
 let lintTimer = null;
 let problemIndex = -1;
@@ -384,6 +395,204 @@ function cursorInfo() {
   return { line: pos.lineNumber, column: pos.column, selectedChars, selectedLines };
 }
 
+function escapeHtml(text) {
+  return text.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+}
+
+function tokenClass(type) {
+  if (!type) return '';
+  const dot = type.indexOf('.');
+  const base = dot === -1 ? type : type.slice(0, dot);
+  switch (base) {
+    case 'type': return 'tok-key';
+    case 'string': return 'tok-str';
+    case 'number': return 'tok-num';
+    case 'keyword':
+    case 'namespace':
+    case 'tag': return 'tok-kw';
+    case 'comment': return 'tok-cmt';
+    case 'operators':
+    case 'delimiter': return 'tok-op';
+    default: return '';
+  }
+}
+
+function ensureYamlTokenizer() {
+  if (!yamlTokenizerReady) {
+    yamlTokenizerReady = Promise.resolve(monaco.editor.colorize('a: 1', 'yaml')).catch(() => {});
+  }
+  return yamlTokenizerReady;
+}
+
+function buildHighlightedLinesHtml(text) {
+  const normalized = String(text || '').replace(/\r\n?/g, '\n');
+  const rawLines = normalized.split('\n');
+  let tokenized = null;
+  try {
+    tokenized = monaco.editor.tokenize(normalized, 'yaml');
+  } catch {
+    tokenized = null;
+  }
+  const parts = new Array(rawLines.length);
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i];
+    const tokens = tokenized && tokenized[i];
+    let codeHtml = '';
+    if (tokens && tokens.length && line.length) {
+      for (let t = 0; t < tokens.length; t++) {
+        const start = tokens[t].offset;
+        const end = t + 1 < tokens.length ? tokens[t + 1].offset : line.length;
+        if (end <= start) continue;
+        const chunk = escapeHtml(line.slice(start, end));
+        const cls = tokenClass(tokens[t].type);
+        codeHtml += cls ? `<span class="${cls}">${chunk}</span>` : chunk;
+      }
+    } else {
+      codeHtml = line ? escapeHtml(line) : ' ';
+    }
+    parts[i] = `<div class="pv-line"><span class="pv-ln">${i + 1}</span><span class="pv-code">${codeHtml}</span></div>`;
+  }
+  return parts.join('');
+}
+
+function clearPreviewSearchHighlights() {
+  if (!previewBody) return;
+  for (const el of previewBody.querySelectorAll('.pv-line.is-match, .pv-line.is-current')) {
+    el.classList.remove('is-match', 'is-current');
+  }
+  previewMatches = [];
+  previewMatchIdx = -1;
+  if (previewSearchCount) previewSearchCount.textContent = '';
+}
+
+function jumpPreviewMatch(step) {
+  if (!previewMatches.length) return;
+  if (previewMatchIdx >= 0 && previewMatches[previewMatchIdx]) {
+    previewMatches[previewMatchIdx].classList.remove('is-current');
+  }
+  previewMatchIdx = (previewMatchIdx + step + previewMatches.length) % previewMatches.length;
+  const target = previewMatches[previewMatchIdx];
+  target.classList.add('is-current');
+  target.scrollIntoView({ block: 'center' });
+  if (previewSearchCount) previewSearchCount.textContent = `${previewMatchIdx + 1} / ${previewMatches.length}`;
+}
+
+function runPreviewSearch() {
+  clearPreviewSearchHighlights();
+  if (!previewBody || !previewSearchInput) return;
+  const query = previewSearchInput.value.trim().toLowerCase();
+  if (!query) return;
+  const lines = previewBody.children;
+  for (let i = 0; i < lines.length; i++) {
+    const code = lines[i].lastElementChild;
+    if (code && code.textContent.toLowerCase().includes(query)) {
+      lines[i].classList.add('is-match');
+      previewMatches.push(lines[i]);
+    }
+  }
+  if (previewMatches.length) {
+    jumpPreviewMatch(1);
+  } else if (previewSearchCount) {
+    previewSearchCount.textContent = '0 / 0';
+  }
+}
+
+function renderPreviewContent(value) {
+  previewText = String(value || '');
+  if (!previewBody) return;
+  const seq = ++previewRenderSeq;
+  previewBody.scrollTop = 0;
+  previewBody.scrollLeft = 0;
+  clearPreviewSearchHighlights();
+  // Render immediately if tokenizer is ready, otherwise await grammar load (~1ms) once.
+  ensureYamlTokenizer().then(() => {
+    if (seq !== previewRenderSeq || !previewBody) return;
+    previewBody.innerHTML = buildHighlightedLinesHtml(previewText);
+    if (previewSearchBar && !previewSearchBar.hidden && previewSearchInput?.value.trim()) {
+      runPreviewSearch();
+    }
+  });
+}
+
+function initPreviewDom(host) {
+  previewHost = host;
+  host.innerHTML = '';
+  host.classList.add('pv-root');
+
+  previewSearchBar = document.createElement('div');
+  previewSearchBar.className = 'pv-find';
+  previewSearchBar.hidden = true;
+
+  previewSearchInput = document.createElement('input');
+  previewSearchInput.type = 'search';
+  previewSearchInput.placeholder = '在预览中查找…';
+  previewSearchInput.setAttribute('aria-label', '在预览中查找');
+
+  previewSearchCount = document.createElement('span');
+  previewSearchCount.className = 'pv-find-count';
+
+  const prevBtn = document.createElement('button');
+  prevBtn.type = 'button';
+  prevBtn.className = 'icon-btn icon-btn-sm';
+  prevBtn.title = '上一个';
+  prevBtn.setAttribute('aria-label', '上一个匹配');
+  prevBtn.textContent = '↑';
+
+  const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
+  nextBtn.className = 'icon-btn icon-btn-sm';
+  nextBtn.title = '下一个';
+  nextBtn.setAttribute('aria-label', '下一个匹配');
+  nextBtn.textContent = '↓';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'icon-btn icon-btn-sm';
+  closeBtn.title = '关闭查找';
+  closeBtn.setAttribute('aria-label', '关闭查找');
+  closeBtn.textContent = '×';
+
+  previewSearchBar.append(previewSearchInput, previewSearchCount, prevBtn, nextBtn, closeBtn);
+
+  previewBody = document.createElement('div');
+  previewBody.className = 'pv-view';
+  previewBody.tabIndex = 0;
+  previewBody.classList.toggle('is-wrap', previewWrapEnabled);
+
+  host.append(previewSearchBar, previewBody);
+
+  let searchTimer = null;
+  previewSearchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(runPreviewSearch, 120);
+  });
+  previewSearchInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      jumpPreviewMatch(event.shiftKey ? -1 : 1);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      previewSearchBar.hidden = true;
+      clearPreviewSearchHighlights();
+    }
+  });
+  prevBtn.onclick = () => jumpPreviewMatch(-1);
+  nextBtn.onclick = () => jumpPreviewMatch(1);
+  closeBtn.onclick = () => {
+    previewSearchBar.hidden = true;
+    clearPreviewSearchHighlights();
+  };
+  host.addEventListener('keydown', event => {
+    if ((event.metaKey || event.ctrlKey) && String(event.key).toLowerCase() === 'f') {
+      event.preventDefault();
+      previewSearchBar.hidden = false;
+      previewSearchInput.focus();
+      previewSearchInput.select();
+    }
+  });
+}
+
 window.MihomoMonacoEditor = {
   create(host, value, onChange, onEscape, onProblems, onCursor) {
     if (!model) {
@@ -426,7 +635,7 @@ window.MihomoMonacoEditor = {
         mouseWheelScrollSensitivity: 0.8,
         fontSize: 13.5,
         lineHeight: 22,
-        fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+        fontFamily: '"IBM Plex Mono", "IBM Plex Sans SC", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
         padding: { top: 10, bottom: 12 },
         // Hover / suggest widgets would be clipped by the host's overflow:hidden otherwise.
         fixedOverflowWidgets: true,
@@ -456,6 +665,12 @@ window.MihomoMonacoEditor = {
     runCustomValidation();
     onCursor?.(cursorInfo());
     editor.layout();
+    if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        monaco.editor.remeasureFonts();
+        editor?.layout();
+      });
+    }
     return this;
   },
   getValue() {
@@ -533,5 +748,40 @@ window.MihomoMonacoEditor = {
     this.revealProblem(item.line, item.column);
     return item;
   },
-  problems
+  problems,
+  createPreview(host, value) {
+    if (!previewHost || previewHost !== host) {
+      initPreviewDom(host);
+    }
+    renderPreviewContent(value);
+    return this;
+  },
+  setPreviewValue(value) {
+    renderPreviewContent(value);
+  },
+  layoutPreview() {
+    // Native CSS scrolling needs no JS layout pass.
+  },
+  findPreview() {
+    if (!previewSearchBar || !previewSearchInput) return;
+    previewSearchBar.hidden = false;
+    previewSearchInput.focus();
+    previewSearchInput.select();
+  },
+  selectAllPreview() {
+    if (!previewBody || typeof window.getSelection !== 'function') return;
+    const range = document.createRange();
+    range.selectNodeContents(previewBody);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  },
+  togglePreviewWrap() {
+    previewWrapEnabled = !previewWrapEnabled;
+    previewBody?.classList.toggle('is-wrap', previewWrapEnabled);
+    return previewWrapEnabled;
+  },
+  isPreviewWrap() {
+    return previewWrapEnabled;
+  }
 };

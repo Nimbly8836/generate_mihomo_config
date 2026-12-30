@@ -91,8 +91,33 @@ class WebSmokeTest < Minitest::Test
       assert_equal '200', response.code, path
       assert response.fetch('content-type').start_with?(content_type), path
       assert_equal 'nosniff', response.fetch('x-content-type-options'), path
+      assert_includes response.fetch('cache-control'), 'public', path
+      assert response['etag'], path
       expected = File.binread(File.expand_path("../#{relative_file}", __dir__))
       assert_equal expected, response.body.b, path
+    end
+
+    # Conditional request with ETag returns 304 Not Modified without resending payload.
+    first = request('/assets/monaco/editor.js')
+    etag = first.fetch('etag')
+    http = Net::HTTP.new(BASE.host, BASE.port, nil)
+    http.use_ssl = BASE.scheme == 'https'
+    req = Net::HTTP::Get.new('/assets/monaco/editor.js')
+    req['If-None-Match'] = etag
+    cached = http.request(req)
+    assert_equal '304', cached.code
+    assert_equal '', cached.body.to_s
+    # Verify local IBM Plex font assets are served without external CDN dependencies.
+    %w[
+      /assets/fonts/ibm-plex-sans-400.woff2
+      /assets/fonts/ibm-plex-sans-sc-400.woff2
+      /assets/fonts/ibm-plex-mono-400.woff2
+    ].each do |font_path|
+      font_res = request(font_path)
+      assert_equal '200', font_res.code, font_path
+      assert_equal 'font/woff2', font_res.fetch('content-type'), font_path
+      assert_equal 'nosniff', font_res.fetch('x-content-type-options'), font_path
+      assert font_res.body.b.start_with?('wOF2'.b), font_path
     end
   end
 

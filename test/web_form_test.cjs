@@ -532,6 +532,48 @@ test("successful generation opens a read-only result dialog", async () => {
   assert.equal(typeof element("#download").onclick, "function");
 });
 
+test("result dialog renders read-only Monaco YAML preview with find and wrap controls", async () => {
+  const { context, element } = page(false);
+  const previewValues = [];
+  let created = 0, finds = 0, wrapped = false, layouts = 0, hasMonacoClass = false, wrapPressed = null;
+  element("#result-preview-wrap").classList = {
+    toggle(name, force) { if (name === "has-monaco") hasMonacoClass = Boolean(force); },
+  };
+  element("#result-wrap").setAttribute = (name, value) => {
+    if (name === "aria-pressed") wrapPressed = value;
+  };
+  context.MihomoMonacoEditor = {
+    create() { return this; },
+    setTheme() {},
+    createPreview(_host, value) { created++; previewValues.push(value); return this; },
+    setPreviewValue(value) { previewValues.push(value); },
+    layoutPreview() { layouts++; },
+    findPreview() { finds++; },
+    togglePreviewWrap() { wrapped = !wrapped; return wrapped; },
+    isPreviewWrap() { return wrapped; },
+  };
+  context.fetch = async () => ({ ok: true, json: async () => ({ config: "mixed-port: 7890\n" }) });
+  await element("#form").onsubmit({ preventDefault() {} });
+  assert.equal(created, 1);
+  assert.deepEqual(previewValues, ["mixed-port: 7890\n"]);
+  assert.equal(element("#result-monaco").hidden, false);
+  assert.equal(element("#result-preview-tools").hidden, false);
+  assert.equal(hasMonacoClass, true);
+  assert.ok(layouts >= 1);
+
+  element("#result-find").onclick();
+  assert.equal(finds, 1);
+  element("#result-wrap").onclick();
+  assert.equal(wrapped, true);
+  assert.equal(wrapPressed, "true");
+
+  element("#result-dialog").close();
+  context.fetch = async () => ({ ok: true, json: async () => ({ config: "mixed-port: 7891\n" }) });
+  await element("#form").onsubmit({ preventDefault() {} });
+  assert.equal(created, 1);
+  assert.deepEqual(previewValues, ["mixed-port: 7890\n", "mixed-port: 7891\n"]);
+});
+
 test("closing the preview returns focus to the generate button", async () => {
   const { element } = page(false);
   await element("#form").onsubmit({ preventDefault() {} });
