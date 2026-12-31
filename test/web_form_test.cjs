@@ -1383,6 +1383,11 @@ test("subscriptions tab supports search, inline rename, direct copy and one-step
   await element("#subscriptions-mode").onclick();
   assert.equal(element("#subscription-search-bar").hidden, false);
   assert.equal(element("#subscription-list").children.length, 2);
+  assert.equal(
+    element("#subscription-list").children.every((btn) => btn.disabled === false),
+    true,
+    "sidebar subscription items must not remain disabled after tab load",
+  );
   assert.equal(element("#sub-active-name").textContent, "家里电脑");
   assert.equal(element("#file-values").value, "port: 7890\n");
 
@@ -1414,6 +1419,11 @@ test("subscriptions tab supports search, inline rename, direct copy and one-step
   await context.document.listeners.keydown[0]({ ctrlKey: true, key: "s", preventDefault() { prevented = true; } });
   assert.equal(prevented, true);
   assert.equal(element("#sub-dirty-badge").hidden, true);
+  assert.equal(
+    element("#subscription-list").children.every((btn) => btn.disabled === false),
+    true,
+    "sidebar subscription items must be re-enabled after saving",
+  );
   assert.match(element("#subscription-message").textContent, /家里台式机/);
   assert.deepEqual(
     calls.find(([url, method]) => url === "/api/subscriptions/sub1" && method === "PUT"),

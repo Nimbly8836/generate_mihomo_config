@@ -6,8 +6,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/ibm-plex-sans-400.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/ibm-plex-sans-sc-400.woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/monaco/editor.css" media="print" onload="this.media='all'">
-  <noscript><link rel="stylesheet" href="/assets/monaco/editor.css"></noscript>
+  <link rel="stylesheet" href="/assets/monaco/editor.css">
   <style>
     @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("/assets/fonts/ibm-plex-sans-400.woff2") format("woff2"); }
     @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("/assets/fonts/ibm-plex-sans-500.woff2") format("woff2"); }
@@ -843,7 +842,9 @@
         activeMeta.textContent = [updatedText, editingSubscription.url || ''].filter(Boolean).join(' · ');
         activeMeta.title = editingSubscription.url || '';
       }
-      const nextNavKey = hasSub ? `${editingSubscription.id}:${dirty ? 1 : 0}:${editingSubscription.name || ''}` : '';
+      const nextNavKey = hasSub
+        ? `${editingSubscription.id}:${dirty ? 1 : 0}:${subscriptionBusy ? 1 : 0}:${editingSubscription.name || ''}:${editingSubscription.updated_at || ''}`
+        : '';
       if (subTab && subscriptionRows.length && nextNavKey !== lastNavDirtyKey) {
         lastNavDirtyKey = nextNavKey;
         renderSubscriptionNav();
@@ -1640,6 +1641,9 @@
       const syncAllButton = subButton('sync-all-templates');
       if (syncAllButton) syncAllButton.disabled = subscriptionBusy || !subscriptionRows.some(row => row.has_source !== false);
       subButton('copy-recovery').disabled = subscriptionBusy || !recoveryCode.value;
+      if (typeof subscriptionList?.querySelectorAll === 'function') {
+        for (const item of subscriptionList.querySelectorAll('.sub-nav-item')) item.disabled = subscriptionBusy;
+      }
       updateSubscriptionCountBadges();
       updateEditingUi();
     }
