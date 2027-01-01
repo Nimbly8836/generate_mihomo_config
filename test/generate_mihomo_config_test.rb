@@ -1032,8 +1032,8 @@ class GenerateMihomoConfigTest < Minitest::Test
           assert_equal 'select', apple.fetch('type'), mode
           assert_equal %w[cloud proxy hk jp tw sg us kr eu others DIRECT], apple.fetch('proxies'), mode
           rules = config.fetch('rules')
-          %w[apple_domain apple_cn_domain].each do |provider|
-            rule = "RULE-SET,#{provider},apple"
+          { 'apple_domain' => 'apple', 'apple_cn_domain' => 'apple_download' }.each do |provider, target|
+            rule = "RULE-SET,#{provider},#{target}"
             assert_includes rules, rule, mode
             refute_includes rules, "RULE-SET,#{provider},cloud", mode
             assert_operator rules.index(rule), :<, rules.index('RULE-SET,cn,china'), mode
@@ -1106,10 +1106,17 @@ class GenerateMihomoConfigTest < Minitest::Test
         assert_operator rules.index('RULE-SET,ads,ad_block'), :<, rules.index('RULE-SET,steam_cn_domain,china')
         assert providers.fetch('steam_cn_domain').fetch('url').end_with?('/steam@cn.mrs')
         assert providers.fetch('apple_update_domain').fetch('url').end_with?('/apple-update.mrs')
-        %w[apple_domain apple_cn_domain].each do |provider|
-          assert_operator rules.index('RULE-SET,apple_update_domain,apple_download'), :<, rules.index("RULE-SET,#{provider},apple")
+        apple_domain_idx = rules.index('RULE-SET,apple_domain,apple')
+        %w[
+          DOMAIN,iosapps.itunes.apple.com,apple_download
+          DOMAIN,osxapps.itunes.apple.com,apple_download
+          RULE-SET,apple_update_domain,apple_download
+          RULE-SET,apple_cn_domain,apple_download
+        ].each do |download_rule|
+          assert_operator rules.index(download_rule), :<, apple_domain_idx, "#{download_rule} should precede apple_domain"
         end
-        assert_equal 'china', proxy_group(config, 'apple_download').fetch('proxies').first
+        assert_equal 'DIRECT', proxy_group(config, 'apple_download').fetch('proxies').first
+        refute_equal true, proxy_group(config, 'apple_download')['hidden']
         assert_equal 'cloud', proxy_group(config, 'apple').fetch('proxies').first
         assert_equal 'DIRECT', proxy_group(config, 'china').fetch('proxies').first
         assert_includes rules, 'RULE-SET,bahamut_domain,bahamut'
@@ -1523,7 +1530,7 @@ class GenerateMihomoConfigTest < Minitest::Test
   def test_group_display_order_default_hidden_groups_and_custom_hidden_groups
     expected_visible_simple = %w[
       proxy my_proxy
-      ai media bahamut chat dev game cloud apple download adult
+      ai media bahamut chat dev game cloud apple apple_download download adult
       china ad_block final
       all_nodes hk jp tw sg us kr eu others
     ]
@@ -1534,12 +1541,12 @@ class GenerateMihomoConfigTest < Minitest::Test
       chat telegram
       dev github
       game steam
-      cloud apple
+      cloud apple apple_download
       download adult
       china ad_block final
       all_nodes hk jp tw sg us kr eu others
     ]
-    default_hidden = %w[apple_download webrtc default domestic other]
+    default_hidden = %w[webrtc default domestic other]
 
     { 'simple' => expected_visible_simple, 'detailed' => expected_visible_detailed }.each do |mode, expected_visible|
       with_generated_config(empty_provider_values([]).merge('group_mode' => mode)) do |config, path|

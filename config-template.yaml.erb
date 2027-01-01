@@ -798,26 +798,6 @@ proxy-groups:
   # 5. 默认隐藏的低频与历史兼容组（不占面板空间，规则与兼容不受影响）
   # ========================
 
-  # Apple 系统更新下载：默认走 china 直连，平时无需手动操作。
-  - name: apple_download
-    type: select
-    hidden: true
-    proxies:
-      - china
-      - proxy
-      - hk
-      - jp
-      - tw
-      - sg
-      - us
-      - kr
-      - eu
-      - others
-      - DIRECT
-<% local_proxy_group_names_for(*built_in_groups).each do |custom_name| -%>
-      - <%= yaml_scalar(custom_name) %>
-<% end -%>
-
   # WebRTC STUN/TURN 控制：默认 PASS 放行（不影响语音通话/联机）；需严格防真实 IP 泄露时可切为 REJECT-DROP / REJECT。
   - name: webrtc
     type: select
@@ -1066,10 +1046,13 @@ rules:
   - RULE-SET,googlefcm_domain,<%= route.call('ai', 'google') %>
   - RULE-SET,google_domain,<%= route.call('ai', 'google') %>
   - RULE-SET,google_cn_domain,<%= route.call('ai', 'google') %>
-  # 仅系统下载/更新子集分流，其他 Apple 服务保留原有独立选择。
+  # Apple App Store 安装包下载、系统更新及国内可直连 CDN 优先走 apple_download（默认 DIRECT 满速直连）；
+  # 其余 Apple 账号鉴权、美区商店、Apple Intelligence 与海外服务继续走 apple 组。
+  - DOMAIN,iosapps.itunes.apple.com,apple_download
+  - DOMAIN,osxapps.itunes.apple.com,apple_download
   - RULE-SET,apple_update_domain,apple_download
+  - RULE-SET,apple_cn_domain,apple_download
   - RULE-SET,apple_domain,apple
-  - RULE-SET,apple_cn_domain,apple
   # 微软与必应国内子集先于全球集合直连，避免 Windows 更新、微软国内 CDN 与国内必应绕代理。
   - RULE-SET,microsoft_cn_domain,china
   - RULE-SET,bing_cn_domain,china

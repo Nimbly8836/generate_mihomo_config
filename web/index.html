@@ -745,7 +745,7 @@
     let subscriptionRows = [], subscriptionBusy = false, snapshotVersion = 0, subscriptionsLoaded = false;
     let generatedSource = '', editingSubscription = null, isRenamingActive = false, sourceLoadVersion = 0;
     const regions = ['hk', 'jp', 'tw', 'sg', 'us', 'kr', 'eu', 'others'];
-    const baseGroups = ['proxy', 'my_proxy', 'ai', 'media', 'bahamut', 'chat', 'dev', 'game', 'cloud', 'apple', 'download', 'adult', 'china', 'ad_block', 'final', 'all_nodes', ...regions, 'apple_download', 'webrtc', 'default', 'domestic', 'other'];
+    const baseGroups = ['proxy', 'my_proxy', 'ai', 'media', 'bahamut', 'chat', 'dev', 'game', 'cloud', 'apple', 'apple_download', 'download', 'adult', 'china', 'ad_block', 'final', 'all_nodes', ...regions, 'webrtc', 'default', 'domestic', 'other'];
     const detailedGroups = ['openai', 'claude', 'gemini', 'google', 'youtube', 'netflix', 'tiktok', 'telegram', 'github', 'steam'];
     const autoGroups = ['all_nodes_auto', ...regions.map(region => `${region}_auto`)];
     const lines = text => String(text || '').split('\n').map(x => x.trim()).filter(Boolean);

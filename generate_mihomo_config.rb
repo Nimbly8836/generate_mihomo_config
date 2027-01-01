@@ -158,9 +158,9 @@ class TemplateContext
     'telegram' => 'chat',
     'github' => 'dev',
     'steam' => 'game',
-    'apple' => 'cloud', 'apple_download' => 'china'
+    'apple' => 'cloud', 'apple_download' => 'DIRECT'
   }.freeze
-  DEFAULT_HIDDEN_GROUP_NAMES = %w[apple_download webrtc default domestic other].freeze
+  DEFAULT_HIDDEN_GROUP_NAMES = %w[webrtc default domestic other].freeze
   # Ordered business sections: each parent is immediately followed by its high-frequency child groups.
   BUSINESS_GROUP_SECTIONS = [
     ['ai', %w[openai claude gemini google]],
@@ -168,7 +168,7 @@ class TemplateContext
     ['chat', %w[telegram]],
     ['dev', %w[github]],
     ['game', %w[steam]],
-    ['cloud', %w[apple]],
+    ['cloud', %w[apple apple_download]],
     ['download', []],
     ['adult', []]
   ].freeze
